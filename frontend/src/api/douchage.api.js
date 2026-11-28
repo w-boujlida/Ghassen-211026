@@ -1,0 +1,27 @@
+import http, { unwrap } from '../utils/api.js'
+
+export const douchageApi = {
+  references: (archived = false) => http.get('/douchage/references', { params: { archived } }).then(unwrap),
+  prepare: pnGalia => http.get('/douchage/references/resolve', { params: { pnGalia } }).then(unwrap),
+  contenant: (pnGalia, numeroContenant) => http.get('/douchage/lots/resolve', {
+    params: { pnGalia, numeroContenant },
+  }).then(unwrap),
+  saveReference: (id, body) => (id
+    ? http.put(`/douchage/references/${id}`, body)
+    : http.post('/douchage/references', body)).then(unwrap),
+  deleteReference: id => http.delete(`/douchage/references/${id}`).then(unwrap),
+  startLot: body => http.post('/douchage/lots', body).then(unwrap),
+  validation: lotId => http.get(`/douchage/lots/${lotId}/validation`).then(unwrap),
+  scan: (lotId, scanBrut) => http.post('/douchage/scans', { lotId, scanBrut }).then(unwrap),
+  history: params => http.get('/douchage/historique', { params }).then(unwrap),
+  files: () => http.get('/douchage/files').then(unwrap),
+  importExcel: (file, filename) => {
+    const body = new FormData()
+    if (file) body.append('file', file)
+    if (filename) body.append('filename', filename)
+    return http.post('/douchage/import', body, { timeout: 120000 }).then(unwrap)
+  },
+  exportExcel: params => http.get('/douchage/historique/export', {
+    params, responseType: 'blob', timeout: 120000,
+  }).then(response => response.data),
+}

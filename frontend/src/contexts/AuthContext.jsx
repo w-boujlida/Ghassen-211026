@@ -88,7 +88,7 @@ export function AuthProvider({ children }) {
       // During loading, allow read access to all authenticated users so sidebar
       // links and filters are visible regardless of role (custom or built-in)
       if (minLevel === 'read') return true
-      if (isOperateur) return ['firewall', 'csl', 'delibera', 'delibera_forms', 'audit_forms', 'audit_produit', 'tri', 'echeances', 'overview', 'rapports'].includes(module)
+      if (isOperateur) return ['firewall', 'csl', 'douchage', 'delibera', 'delibera_forms', 'audit_forms', 'audit_produit', 'tri', 'echeances', 'overview', 'rapports'].includes(module)
       return false
     }
     const actual = permissions[module] || 'none'

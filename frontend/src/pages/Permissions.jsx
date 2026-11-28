@@ -36,7 +36,7 @@ const DEFAULT_PERMS = {
   admin:            Object.fromEntries(_MODS.map(m => [m.key, 'admin'])),
   supervisor:       Object.fromEntries(_MODS.map(m => [m.key, m.key === 'users' ? 'read' : 'write'])),
   operator:         Object.fromEntries(_MODS.map(m => [m.key,
-    (m.key === 'firewall' || m.key === 'csl' || m.key === 'delibera') ? 'write'
+    (m.key === 'firewall' || m.key === 'csl' || m.key === 'delibera' || m.key === 'douchage') ? 'write'
     : (m.key === 'rapports' || m.key === 'projects' || m.key === 'overview') ? 'read'
     : 'none'])),
   operator_manager: Object.fromEntries(_MODS.map(m => [m.key,

@@ -1,0 +1,133 @@
+package com.adient.firewall.service.impl;
+
+import com.adient.firewall.dto.DouchageDto.*;
+import com.adient.firewall.repository.DouchageRepository;
+import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.xssf.streaming.SXSSFWorkbook;
+import org.apache.poi.ooxml.POIXMLException;
+import org.apache.poi.EncryptedDocumentException;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.io.*;
+import java.nio.file.*;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+
+@Service
+public class DouchageExcelService {
+    private final DouchageRepository repo;
+    private final DouchageService service;
+    private final Path directory;
+
+    public DouchageExcelService(DouchageRepository repo, DouchageService service,
+                               @Value("${DOUCHAGE_IMPORT_DIRECTORY:./import}") String directory) {
+        this.repo = repo;
+        this.service = service;
+        this.directory = Path.of(directory).toAbsolutePath().normalize();
+    }
+
+    public List<String> files() throws IOException {
+        if (!Files.isDirectory(directory)) throw new IllegalStateException("Dossier d'import douchage introuvable.");
+        try (var paths = Files.list(directory)) {
+            return paths.filter(Files::isRegularFile).map(path -> path.getFileName().toString())
+                    .filter(name -> name.toLowerCase(Locale.ROOT).endsWith(".xlsx")).sorted().toList();
+        }
+    }
+
+    @Transactional(value = "oracleTransactionManager", rollbackFor = IOException.class)
+    public ImportReport importFile(String filename) throws IOException {
+        if (filename == null || !files().contains(filename)) throw new IllegalArgumentException("Fichier Excel introuvable.");
+        Path file = directory.resolve(filename).toRealPath();
+        if (!file.startsWith(directory.toRealPath())) throw new IllegalArgumentException("Fichier hors du dossier d'import.");
+        try (InputStream input = Files.newInputStream(file)) { return importWorkbook(input); }
+    }
+
+    @Transactional(value = "oracleTransactionManager", rollbackFor = IOException.class)
+    public ImportReport importWorkbook(InputStream input) throws IOException {
+        int added = 0, duplicates = 0, ignored = 0;
+        Set<String> seen = new HashSet<>();
+        List<String> warnings = new ArrayList<>();
+        try (Workbook workbook = WorkbookFactory.create(input)) {
+            var formatter = new DataFormatter(Locale.FRANCE);
+            var evaluator = workbook.getCreationHelper().createFormulaEvaluator();
+            for (Sheet sheet : workbook) {
+                String name = sheet.getSheetName();
+                if (name.trim().toLowerCase(Locale.ROOT).matches("((templet|template)(\\s+\\d+)?(\\s*\\(\\s*\\d+\\s*\\))*|galia\\s*\\(\\s*\\d+\\s*\\)|sheet\\s*(\\d+|n))")) {
+                    ignored++;
+                    continue;
+                }
+                String pn = cell(sheet, 1, formatter, evaluator), qty = cell(sheet, 2, formatter, evaluator);
+                if (pn.isBlank() && qty.isBlank()) { ignored++; continue; }
+                int quantity;
+                try {
+                    pn = DouchageRules.pn(pn);
+                    String number = qty.replaceFirst("^[Qq]", "");
+                    if (!number.matches("[0-9]+")) throw new IllegalArgumentException("B3 doit contenir Q22 ou un entier positif.");
+                    quantity = Integer.parseInt(number);
+                    if (quantity < 1) throw new IllegalArgumentException("Quantite nulle.");
+                } catch (IllegalArgumentException invalidSheet) {
+                    ignored++;
+                    warnings.add(name + " : " + invalidSheet.getMessage());
+                    continue;
+                }
+                String champ = pn.substring(1, 13);
+                if (!seen.add(champ)) { duplicates++; continue; }
+                var existing = repo.byChamp(champ);
+                if (existing.isPresent()) {
+                    duplicates++;
+                    var ref = existing.get();
+                    if (ref.quantite() != quantity || !ref.active() || !ref.pnGalia().equals(pn)) {
+                        warnings.add(name + " : reference existante conservee (PN, quantite ou archivage different).");
+                    }
+                } else {
+                    service.save(null, new ReferenceRequest(pn, quantity));
+                    added++;
+                }
+            }
+        } catch (POIXMLException | EncryptedDocumentException invalidWorkbook) {
+            throw new IllegalArgumentException("Classeur Excel illisible ou protege.");
+        }
+        return new ImportReport(added, duplicates, ignored, List.copyOf(warnings));
+    }
+
+    private String cell(Sheet sheet, int rowIndex, DataFormatter formatter, FormulaEvaluator evaluator) {
+        Row row = sheet.getRow(rowIndex);
+        return row == null ? "" : formatter.formatCellValue(row.getCell(1), evaluator).trim();
+    }
+
+    public void export(Long referenceId, LocalDate date, String result, OutputStream output) throws IOException {
+        // Validate filters before writing any workbook bytes.
+        List<Scan> rows = repo.exportPage(referenceId, date, result, 0);
+        try (SXSSFWorkbook workbook = new SXSSFWorkbook(100)) {
+            String[] headers = {"ID", "PN GALIA", "Lot", "Scan brut", "Champ de travail", "Resultat",
+                    "Date scan (Africa/Tunis)", "Date piece", "Operateur", "Contenant S/M"};
+            Sheet sheet = workbook.createSheet("Historique");
+            Row header = sheet.createRow(0);
+            for (int i = 0; i < headers.length; i++) {
+                header.createCell(i).setCellValue(headers[i]);
+                sheet.setColumnWidth(i, (i == 3 ? 42 : 27) * 256);
+            }
+            sheet.createFreezePane(0, 1);
+            int rowNumber = 1, sheetNumber = 1;
+            long after = 0;
+            DateTimeFormatter dateTime = DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm:ss");
+            DateTimeFormatter day = DateTimeFormatter.ofPattern("dd/MM/uuuu");
+            while (!rows.isEmpty()) {
+                for (Scan scan : rows) {
+                    if (rowNumber == 1_048_576) { sheet = workbook.createSheet("Historique " + ++sheetNumber); rowNumber = 0; }
+                    Row row = sheet.createRow(rowNumber++);
+                    String[] values = {Long.toString(scan.id()), scan.pnGalia(), Long.toString(scan.lotId()),
+                            scan.scanBrut(), scan.champTravail(), scan.resultat(), scan.dateScan().format(dateTime),
+                            scan.datePiece() == null ? "" : scan.datePiece().format(day), scan.operateur(),
+                            Objects.toString(scan.numeroContenant(), "")};
+                    for (int i = 0; i < values.length; i++) row.createCell(i).setCellValue(values[i]);
+                    after = scan.id();
+                }
+                rows = repo.exportPage(referenceId, date, result, after);
+            }
+            workbook.write(output);
+        }
+    }
+}

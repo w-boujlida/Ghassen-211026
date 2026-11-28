@@ -48,6 +48,7 @@ public class PermissionInterceptor implements HandlerInterceptor {
             new Rule("/api/operators",            "operators"),
             new Rule("/api/firewall",             "firewall"),
             new Rule("/api/csl",                  "csl"),
+            new Rule("/api/douchage",             "douchage"),
             new Rule("/api/delibera-forms",       "delibera_forms"),
             new Rule("/api/delibera",             "delibera"),
             new Rule("/api/audit-forms",          "audit_forms"),

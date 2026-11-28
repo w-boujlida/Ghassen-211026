@@ -379,6 +379,10 @@ export default function Layout({ children }) {
               <svg viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>
             ), 'csl', true)}
 
+            {navItem('/controle-douchage', t('douchage'), (
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4v16M7 4v16M11 4v8M15 4v8M18 4v8M21 4v8"/><path d="m11 18 3 3 7-7"/></svg>
+            ), 'douchage', true)}
+
             {navItem('/home', t('overview'), (
               <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
             ), 'overview')}

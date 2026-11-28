@@ -15,7 +15,7 @@ import java.util.Set;
 import java.util.StringJoiner;
 
 public class BusinessActivityFilter extends OncePerRequestFilter {
-    public static final Set<String> MODULES = Set.of("users", "firewall", "csl", "delibera",
+    public static final Set<String> MODULES = Set.of("users", "firewall", "csl", "douchage", "delibera",
             "delibera-forms", "audit-forms", "audit-produit", "common", "employees",
             "operators", "postes", "production", "profile", "projects", "tampons",
             "targets", "tri", "echeances", "notifications", "defauts-couturiere", "suivi-qualite", "auth");
@@ -43,6 +43,7 @@ public class BusinessActivityFilter extends OncePerRequestFilter {
         if (route.endsWith("/lock")) return "LOCK";
         if (route.endsWith("/unlock")) return "UNLOCK";
         if (route.endsWith("/records") && route.startsWith("/api/delibera")) return "SCAN_SAVE";
+        if (route.equals("/api/douchage/scans")) return "SCAN_SAVE";
         return switch (method) {
             case "POST" -> "CREATE";
             case "DELETE" -> "DELETE";

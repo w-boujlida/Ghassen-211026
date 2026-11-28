@@ -1,0 +1,243 @@
+package com.adient.firewall.repository;
+
+import com.adient.firewall.dto.DouchageDto.*;
+import jakarta.annotation.PostConstruct;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.DependsOn;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
+import org.springframework.stereotype.Repository;
+import java.sql.*;
+import java.time.*;
+import java.util.*;
+
+@Repository
+@DependsOn("authServiceImpl")
+@RequiredArgsConstructor
+@Slf4j
+public class DouchageRepository {
+    private final JdbcTemplate db;
+    private final QualityRepository quality;
+    private static final RowMapper<Reference> REFERENCE = (rs, row) -> new Reference(rs.getLong("ID"),
+            rs.getString("PN_GALIA"), rs.getString("CHAMP_TRAVAIL"), rs.getInt("QUANTITE"), rs.getInt("ACTIVE") == 1);
+    private static final RowMapper<Scan> SCAN = (rs, row) -> new Scan(rs.getLong("ID"), rs.getLong("REFERENCE_ID"),
+            rs.getLong("LOT_ID"), rs.getString("PN_GALIA"), rs.getString("SCAN_BRUT"), rs.getString("CHAMP_TRAVAIL"),
+            rs.getString("RESULTAT"), rs.getTimestamp("DATE_SCAN").toLocalDateTime(),
+            rs.getDate("DATE_PIECE") == null ? null : rs.getDate("DATE_PIECE").toLocalDate(), rs.getString("OPERATEUR"),
+            rs.getString("NUMERO_CONTENANT"));
+
+    @PostConstruct
+    public void init() {
+        ensure("DOUCHAGE_REFERENCES", """
+                CREATE TABLE SYSTEM.DOUCHAGE_REFERENCES (
+                    ID NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                    PN_GALIA VARCHAR2(128 CHAR) NOT NULL UNIQUE,
+                    CHAMP_TRAVAIL VARCHAR2(12 CHAR) NOT NULL UNIQUE,
+                    QUANTITE NUMBER(10) NOT NULL CHECK (QUANTITE > 0),
+                    ACTIVE NUMBER(1) DEFAULT 1 NOT NULL CHECK (ACTIVE IN (0,1))
+                )
+                """);
+        ensure("DOUCHAGE_LOTS", """
+                CREATE TABLE SYSTEM.DOUCHAGE_LOTS (
+                    ID NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                    REFERENCE_ID NUMBER NOT NULL REFERENCES SYSTEM.DOUCHAGE_REFERENCES(ID),
+                    QUANTITE NUMBER(10) NOT NULL CHECK (QUANTITE > 0),
+                    OPERATEUR VARCHAR2(100 CHAR) NOT NULL,
+                    CREATED_AT TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+                )
+                """);
+        ensure("DOUCHAGE_SCANS", """
+                CREATE TABLE SYSTEM.DOUCHAGE_SCANS (
+                    ID NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                    REFERENCE_ID NUMBER NOT NULL REFERENCES SYSTEM.DOUCHAGE_REFERENCES(ID),
+                    LOT_ID NUMBER NOT NULL REFERENCES SYSTEM.DOUCHAGE_LOTS(ID),
+                    PN_GALIA VARCHAR2(128 CHAR) NOT NULL,
+                    SCAN_BRUT VARCHAR2(512 CHAR) NOT NULL,
+                    CHAMP_TRAVAIL VARCHAR2(12 CHAR) NOT NULL,
+                    RESULTAT VARCHAR2(3 CHAR) NOT NULL CHECK (RESULTAT IN ('OK','NOK')),
+                    DATE_SCAN TIMESTAMP NOT NULL,
+                    DATE_PIECE DATE,
+                    OPERATEUR VARCHAR2(100 CHAR) NOT NULL,
+                    CONSTRAINT UQ_DOUCHAGE_SCAN UNIQUE (REFERENCE_ID, SCAN_BRUT)
+                )
+                """);
+        for (String column : List.of("PROJET", "LIGNE", "VERSION", "NUMERO_CONTENANT")) {
+            Integer count = db.queryForObject("""
+                    SELECT COUNT(*) FROM ALL_TAB_COLUMNS
+                    WHERE OWNER='SYSTEM' AND TABLE_NAME='DOUCHAGE_LOTS' AND COLUMN_NAME=?
+                    """, Integer.class, column);
+            if (count == null) throw new IllegalStateException("Impossible de verifier la preparation des lots.");
+            if (count == 0) db.execute("ALTER TABLE SYSTEM.DOUCHAGE_LOTS ADD (" + column + " VARCHAR2(128 CHAR))");
+        }
+        index("IDX_DOUCHAGE_HISTORY", "SYSTEM.DOUCHAGE_SCANS(REFERENCE_ID, DATE_SCAN)", false);
+        index("IDX_DOUCHAGE_LOT", "SYSTEM.DOUCHAGE_SCANS(LOT_ID, RESULTAT)", false);
+        index("IDX_DOUCHAGE_OPERATOR", "SYSTEM.DOUCHAGE_LOTS(REFERENCE_ID, OPERATEUR, ID)", false);
+        index("UQ_DOUCHAGE_CONTENANT", "SYSTEM.DOUCHAGE_LOTS(NUMERO_CONTENANT)", true);
+        quality.ensurePermissionsTable();
+        quality.seedModulePermissions("douchage", "admin", "write", "write", "read");
+        log.info("Module Controle de douchage initialise dans la base Oracle partagee.");
+    }
+
+    private void ensure(String name, String ddl) {
+        Integer count = db.queryForObject("SELECT COUNT(*) FROM ALL_TABLES WHERE OWNER='SYSTEM' AND TABLE_NAME=?", Integer.class, name);
+        if (count == null) throw new IllegalStateException("Impossible de verifier le schema douchage.");
+        if (count == 0) db.execute(ddl);
+    }
+
+    private void index(String name, String target, boolean unique) {
+        Integer count = db.queryForObject("SELECT COUNT(*) FROM ALL_INDEXES WHERE OWNER='SYSTEM' AND INDEX_NAME=?", Integer.class, name);
+        if (count == null) throw new IllegalStateException("Impossible de verifier les index douchage.");
+        if (count == 0) db.execute("CREATE " + (unique ? "UNIQUE " : "") + "INDEX SYSTEM." + name + " ON " + target);
+    }
+
+    public List<Reference> references(boolean archived) {
+        return db.query("SELECT * FROM SYSTEM.DOUCHAGE_REFERENCES" + (archived ? "" : " WHERE ACTIVE=1") + " ORDER BY PN_GALIA", REFERENCE);
+    }
+
+    public Reference reference(long id, boolean lock) {
+        return db.queryForObject("SELECT * FROM SYSTEM.DOUCHAGE_REFERENCES WHERE ID=?" + (lock ? " FOR UPDATE" : ""), REFERENCE, id);
+    }
+
+    public Optional<Reference> byChamp(String champ) {
+        var matches = db.query("SELECT * FROM SYSTEM.DOUCHAGE_REFERENCES WHERE UPPER(CHAMP_TRAVAIL)=UPPER(?)", REFERENCE, champ);
+        if (matches.size() > 1) throw new IllegalArgumentException("Plusieurs references different uniquement par la casse. Corrigez les references avant de doucher.");
+        return matches.stream().findFirst();
+    }
+
+    public long insertReference(String pn, String champ, int quantity) {
+        return insert("INSERT INTO SYSTEM.DOUCHAGE_REFERENCES(PN_GALIA,CHAMP_TRAVAIL,QUANTITE) VALUES (?,?,?)", pn, champ, quantity);
+    }
+
+    public void updateReference(long id, String pn, String champ, int quantity) {
+        db.update("UPDATE SYSTEM.DOUCHAGE_REFERENCES SET PN_GALIA=?, CHAMP_TRAVAIL=?, QUANTITE=? WHERE ID=?", pn, champ, quantity, id);
+    }
+
+    public boolean used(long id) {
+        return Objects.requireNonNull(db.queryForObject("SELECT COUNT(*) FROM SYSTEM.DOUCHAGE_LOTS WHERE REFERENCE_ID=?", Long.class, id)) > 0;
+    }
+
+    public void deleteReference(long id) {
+        if (used(id)) db.update("UPDATE SYSTEM.DOUCHAGE_REFERENCES SET ACTIVE=0 WHERE ID=?", id);
+        else db.update("DELETE FROM SYSTEM.DOUCHAGE_REFERENCES WHERE ID=?", id);
+    }
+
+    public List<LotType> catalogueTypes(String pn) {
+        String partNumber = pn.substring(1);
+        Set<LotType> types = new LinkedHashSet<>();
+        for (String project : quality.getProjectNames()) {
+            String name = QualityRepository.safe(project);
+            types.addAll(db.query("SELECT DISTINCT TRIM(LIGNE) AS LIGNE,TRIM(VERSION) AS VERSION " +
+                    "FROM SYSTEM.\"" + name + "\" WHERE UPPER(TRIM(CAST(PDEF AS VARCHAR2(128)))) IN (?,?) " +
+                    "OR UPPER(TRIM(CAST(FAS_ADIENT_PART_NUMBER AS VARCHAR2(128)))) IN (?,?) ORDER BY LIGNE,VERSION",
+                    (rs, row) -> new LotType(name, Objects.toString(rs.getString("LIGNE"), ""),
+                            Objects.toString(rs.getString("VERSION"), "")), pn, partNumber, pn, partNumber));
+        }
+        return List.copyOf(types);
+    }
+
+    public long createLot(Reference reference, int quantity, String operator, String project, String line, String version,
+                          String contenant) {
+        return insert("INSERT INTO SYSTEM.DOUCHAGE_LOTS(REFERENCE_ID,QUANTITE,OPERATEUR,PROJET,LIGNE,VERSION,NUMERO_CONTENANT) VALUES (?,?,?,?,?,?,?)",
+                reference.id(), quantity, operator, project, line, version, contenant);
+    }
+
+    public List<Lot> unfinishedLots(long referenceId, String operator) {
+        return db.queryForList("""
+                SELECT l.ID FROM SYSTEM.DOUCHAGE_LOTS l WHERE l.REFERENCE_ID=? AND l.OPERATEUR=?
+                AND l.QUANTITE > (SELECT COUNT(*) FROM SYSTEM.DOUCHAGE_SCANS s WHERE s.LOT_ID=l.ID AND s.RESULTAT='OK')
+                ORDER BY l.ID DESC
+                """, Long.class, referenceId, operator).stream().map(this::lot).toList();
+    }
+
+    public Optional<Lot> byContenant(String contenant) {
+        return db.queryForList("SELECT ID FROM SYSTEM.DOUCHAGE_LOTS WHERE NUMERO_CONTENANT=?", Long.class, contenant)
+                .stream().findFirst().map(this::lot);
+    }
+
+    public void attachContenant(long lotId, String contenant) {
+        int updated = db.update("UPDATE SYSTEM.DOUCHAGE_LOTS SET NUMERO_CONTENANT=? WHERE ID=? AND NUMERO_CONTENANT IS NULL",
+                contenant, lotId);
+        if (updated != 1) throw new IllegalArgumentException("Le contenant de ce lot a change. Relancez la preparation.");
+    }
+
+    public Lot lot(long id) {
+        return db.queryForObject("""
+                SELECT l.ID,l.REFERENCE_ID,r.PN_GALIA,r.CHAMP_TRAVAIL,l.QUANTITE,l.OPERATEUR,l.PROJET,l.LIGNE,l.VERSION,l.NUMERO_CONTENANT
+                FROM SYSTEM.DOUCHAGE_LOTS l JOIN SYSTEM.DOUCHAGE_REFERENCES r ON r.ID=l.REFERENCE_ID WHERE l.ID=?
+                """, (rs, row) -> new Lot(rs.getLong("ID"), rs.getLong("REFERENCE_ID"), rs.getString("PN_GALIA"),
+                rs.getString("CHAMP_TRAVAIL"), rs.getInt("QUANTITE"), rs.getString("OPERATEUR"),
+                rs.getString("PROJET"), Objects.toString(rs.getString("LIGNE"), ""), Objects.toString(rs.getString("VERSION"), ""),
+                rs.getString("NUMERO_CONTENANT")), id);
+    }
+
+    public long progress(long lotId) {
+        return Objects.requireNonNull(db.queryForObject("SELECT COUNT(*) FROM SYSTEM.DOUCHAGE_SCANS WHERE LOT_ID=? AND RESULTAT='OK'", Long.class, lotId));
+    }
+
+    public LocalDateTime completionDate(long lotId) {
+        Timestamp date = db.queryForObject("SELECT MAX(DATE_SCAN) FROM SYSTEM.DOUCHAGE_SCANS WHERE LOT_ID=? AND RESULTAT='OK'",
+                Timestamp.class, lotId);
+        if (date == null) throw new IllegalStateException("Date de validation du lot introuvable.");
+        return date.toLocalDateTime();
+    }
+
+    public Optional<Scan> duplicate(long referenceId, String raw) {
+        return db.query("""
+                SELECT s.*,l.NUMERO_CONTENANT FROM SYSTEM.DOUCHAGE_SCANS s JOIN SYSTEM.DOUCHAGE_LOTS l ON l.ID=s.LOT_ID
+                WHERE s.REFERENCE_ID=? AND UPPER(s.SCAN_BRUT)=UPPER(?) ORDER BY s.ID
+                """,
+                SCAN, referenceId, raw).stream().findFirst();
+    }
+
+    public long insertScan(Lot lot, String raw, String champ, String result, LocalDateTime date, LocalDate pieceDate) {
+        return insert("""
+                INSERT INTO SYSTEM.DOUCHAGE_SCANS(REFERENCE_ID,LOT_ID,PN_GALIA,SCAN_BRUT,CHAMP_TRAVAIL,RESULTAT,DATE_SCAN,DATE_PIECE,OPERATEUR)
+                VALUES (?,?,?,?,?,?,?,?,?)
+                """, lot.referenceId(), lot.id(), lot.pnGalia(), raw, champ, result, Timestamp.valueOf(date),
+                pieceDate == null ? null : java.sql.Date.valueOf(pieceDate), lot.operateur());
+    }
+
+    private record Filter(String sql, List<Object> args) {}
+    private Filter filter(Long referenceId, LocalDate date, String result) {
+        if (result != null && !result.isBlank() && !Set.of("OK", "NOK").contains(result)) throw new IllegalArgumentException("Resultat invalide.");
+        StringBuilder sql = new StringBuilder(" FROM SYSTEM.DOUCHAGE_SCANS s JOIN SYSTEM.DOUCHAGE_LOTS l ON l.ID=s.LOT_ID WHERE 1=1");
+        List<Object> args = new ArrayList<>();
+        if (referenceId != null) { sql.append(" AND s.REFERENCE_ID=?"); args.add(referenceId); }
+        if (date != null) {
+            sql.append(" AND s.DATE_SCAN>=? AND s.DATE_SCAN<?");
+            args.add(Timestamp.valueOf(date.atStartOfDay()));
+            args.add(Timestamp.valueOf(date.plusDays(1).atStartOfDay()));
+        }
+        if (result != null && !result.isBlank()) { sql.append(" AND s.RESULTAT=?"); args.add(result); }
+        return new Filter(sql.toString(), args);
+    }
+
+    public History history(Long referenceId, LocalDate date, String result, int page) {
+        if (page < 1) throw new IllegalArgumentException("Page invalide.");
+        Filter filter = filter(referenceId, date, result);
+        long total = Objects.requireNonNull(db.queryForObject("SELECT COUNT(*)" + filter.sql(), Long.class, filter.args().toArray()));
+        List<Object> args = new ArrayList<>(filter.args());
+        args.add((page - 1L) * 50);
+        return new History(db.query("SELECT s.*,l.NUMERO_CONTENANT" + filter.sql() + " ORDER BY s.ID DESC OFFSET ? ROWS FETCH NEXT 50 ROWS ONLY",
+                SCAN, args.toArray()), total, page, (int) Math.max(1, (total + 49) / 50));
+    }
+
+    public List<Scan> exportPage(Long referenceId, LocalDate date, String result, long afterId) {
+        Filter filter = filter(referenceId, date, result);
+        List<Object> args = new ArrayList<>(filter.args());
+        args.add(afterId);
+        return db.query("SELECT s.*,l.NUMERO_CONTENANT" + filter.sql() + " AND s.ID>? ORDER BY s.ID FETCH FIRST 500 ROWS ONLY", SCAN, args.toArray());
+    }
+
+    private long insert(String sql, Object... values) {
+        GeneratedKeyHolder keys = new GeneratedKeyHolder();
+        db.update(connection -> {
+            PreparedStatement statement = connection.prepareStatement(sql, new String[]{"ID"});
+            for (int i = 0; i < values.length; i++) statement.setObject(i + 1, values[i]);
+            return statement;
+        }, keys);
+        return Objects.requireNonNull(keys.getKey(), "ID Oracle manquant").longValue();
+    }
+}

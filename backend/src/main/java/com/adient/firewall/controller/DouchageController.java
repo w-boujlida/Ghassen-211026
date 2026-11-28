@@ -1,0 +1,103 @@
+package com.adient.firewall.controller;
+
+import com.adient.firewall.dto.ApiResponse;
+import com.adient.firewall.dto.DouchageDto.*;
+import com.adient.firewall.repository.DouchageRepository;
+import com.adient.firewall.service.impl.DouchageService;
+import com.adient.firewall.service.impl.DouchageExcelService;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import java.io.*;
+import java.time.LocalDate;
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/douchage")
+@RequiredArgsConstructor
+public class DouchageController {
+    private final DouchageRepository repo;
+    private final DouchageService service;
+    private final DouchageExcelService excel;
+
+    @GetMapping("/references")
+    public ApiResponse<List<Reference>> references(@RequestParam(defaultValue = "false") boolean archived) {
+        return ApiResponse.ok(repo.references(archived));
+    }
+
+    @GetMapping("/references/resolve")
+    public ApiResponse<Preparation> prepare(@RequestParam String pnGalia, Authentication authentication) {
+        return ApiResponse.ok(service.prepare(pnGalia, authentication.getName()));
+    }
+
+    @PostMapping("/references")
+    public ApiResponse<Reference> create(@Valid @RequestBody ReferenceRequest request) {
+        return ApiResponse.ok(service.save(null, request));
+    }
+
+    @PutMapping("/references/{id}")
+    public ApiResponse<Reference> update(@PathVariable long id, @Valid @RequestBody ReferenceRequest request) {
+        return ApiResponse.ok(service.save(id, request));
+    }
+
+    @DeleteMapping("/references/{id}")
+    public ApiResponse<Void> delete(@PathVariable long id) {
+        service.delete(id);
+        return ApiResponse.ok(null, "Reference supprimee de la selection ; historique conserve.");
+    }
+
+    @PostMapping("/lots")
+    public ApiResponse<LotView> start(@Valid @RequestBody LotRequest request, Authentication authentication) {
+        return ApiResponse.ok(service.start(request, authentication.getName()));
+    }
+
+    @GetMapping("/lots/resolve")
+    public ApiResponse<Contenant> contenant(@RequestParam String pnGalia, @RequestParam String numeroContenant,
+                                            Authentication authentication) {
+        return ApiResponse.ok(service.resolveContenant(numeroContenant, pnGalia, authentication.getName()));
+    }
+
+    @PostMapping("/scans")
+    public ApiResponse<ScanView> scan(@Valid @RequestBody ScanRequest request, Authentication authentication) {
+        return ApiResponse.ok(service.scan(request, authentication.getName()));
+    }
+
+    @GetMapping("/lots/{id}/validation")
+    public ApiResponse<ValidationLot> validation(@PathVariable long id, Authentication authentication) {
+        return ApiResponse.ok(service.validation(id, authentication.getName()));
+    }
+
+    @GetMapping("/historique")
+    public ApiResponse<History> history(@RequestParam(required = false) Long referenceId,
+                                       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+                                       @RequestParam(required = false) String resultat, @RequestParam(defaultValue = "1") int page) {
+        return ApiResponse.ok(repo.history(referenceId, date, resultat, page));
+    }
+
+    @GetMapping("/historique/export")
+    public void export(@RequestParam(required = false) Long referenceId,
+                       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+                       @RequestParam(required = false) String resultat, HttpServletResponse response) throws IOException {
+        response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        response.setHeader("Content-Disposition", "attachment; filename=\"historique-douchage.xlsx\"");
+        excel.export(referenceId, date, resultat, response.getOutputStream());
+    }
+
+    @GetMapping("/files")
+    public ApiResponse<List<String>> files() throws IOException { return ApiResponse.ok(excel.files()); }
+
+    @PostMapping("/import")
+    public ApiResponse<ImportReport> importExcel(@RequestParam(required = false) MultipartFile file,
+                                               @RequestParam(required = false) String filename) throws IOException {
+        if (file == null || file.isEmpty()) return ApiResponse.ok(excel.importFile(filename));
+        if (file.getSize() > 20L * 1024 * 1024) throw new IllegalArgumentException("Classeur trop volumineux (20 Mo maximum).");
+        if (file.getOriginalFilename() == null || !file.getOriginalFilename().toLowerCase(java.util.Locale.ROOT).endsWith(".xlsx")) {
+            throw new IllegalArgumentException("Selectionnez un fichier .xlsx.");
+        }
+        try (InputStream input = file.getInputStream()) { return ApiResponse.ok(excel.importWorkbook(input)); }
+    }
+}

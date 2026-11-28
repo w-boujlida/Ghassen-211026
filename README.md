@@ -9,6 +9,26 @@ documentation are not included.
 
 ## Configuration
 
+### Module Controle de douchage Audi S35
+
+Le module natif est disponible sur `/controle-douchage` dans l'application
+Firewall Quality System. Il utilise le backend Spring Boot et la base Oracle
+commune a Firewall, CSL et Délibéra.
+
+- Préparation du carton : scanner le PN GALIA commençant par `P`, saisir la
+  quantité `Q` puis scanner le contenant `S/M` commençant par `S`.
+- S/M obligatoire pour chaque nouveau lot, identité unique globale et reprise
+  explicite des lots incomplets.
+- Scan automatique des pièces après 300 ms sans nouvelle saisie, avec mode
+  manuel optionnel, alerte NOK bloquante et compteur en temps réel.
+- Historique filtrable/exportable, gestion des références, étiquette A5 portrait
+  et validation serveur du carton complet.
+- Les droits sont gérés par la matrice de permissions sous la clé `douchage`.
+
+Placer les classeurs Excel dans `douchage-audi-s35/import`; le dossier est
+monté en lecture seule dans le backend. Voir aussi les tests du module sous
+`backend/src/test/java/com/adient/firewall/.../Douchage*`.
+
 1. Install Git, Docker and Docker Compose.
 2. Copy `.env.example` to `.env` and fill in all required values locally.
 3. Set `SERVER_HOST` to the server IP or hostname, without a protocol or port.

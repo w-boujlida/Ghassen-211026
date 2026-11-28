@@ -43,6 +43,8 @@ services:
     depends_on:
       oracle21c:
         condition: service_healthy
+    volumes:
+      - ./douchage-audi-s35/import:/app/import:ro
    
 
   # ── React frontend (Nginx) ────────────────────────────────────────

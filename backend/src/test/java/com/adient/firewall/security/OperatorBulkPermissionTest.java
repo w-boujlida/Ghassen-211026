@@ -20,6 +20,35 @@ class OperatorBulkPermissionTest {
     void cleanup() { SecurityContextHolder.clearContext(); }
 
     @Test
+    void douchageRoutesEnforceModuleReadAndWritePermissions() throws Exception {
+        PermissionService permissions = mock(PermissionService.class);
+        PermissionInterceptor interceptor = new PermissionInterceptor(permissions);
+        var auth = new UsernamePasswordAuthenticationToken("user", "", List.of());
+        auth.setDetails(Jwts.claims().add("role", "operator").build());
+        SecurityContextHolder.getContext().setAuthentication(auth);
+
+        var readResponse = new MockHttpServletResponse();
+        assertFalse(interceptor.preHandle(new MockHttpServletRequest("GET", "/api/douchage/historique"),
+                readResponse, new Object()));
+        assertEquals(403, readResponse.getStatus());
+
+        when(permissions.hasAccess("operator", "douchage", "read")).thenReturn(true);
+        assertTrue(interceptor.preHandle(new MockHttpServletRequest("GET", "/api/douchage/historique"),
+                new MockHttpServletResponse(), new Object()));
+
+        for (String path : List.of("/api/douchage/scans", "/api/douchage/lots",
+                "/api/douchage/references", "/api/douchage/import")) {
+            var writeResponse = new MockHttpServletResponse();
+            assertFalse(interceptor.preHandle(new MockHttpServletRequest("POST", path),
+                    writeResponse, new Object()));
+            assertEquals(403, writeResponse.getStatus());
+        }
+
+        verify(permissions, times(6)).hasAccess(eq("operator"), eq("douchage"),
+                argThat(level -> "read".equals(level) || "write".equals(level)));
+    }
+
+    @Test
     void bulkRoutesRequireOperatorsWritePermission() throws Exception {
         PermissionService permissions = mock(PermissionService.class);
         PermissionInterceptor interceptor = new PermissionInterceptor(permissions);
