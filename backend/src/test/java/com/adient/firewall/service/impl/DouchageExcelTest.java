@@ -74,4 +74,27 @@ class DouchageExcelTest {
         verify(service).save(null, new ReferenceRequest("P112584753L01", 133));
         verify(service, times(2)).save(isNull(), any());
     }
+
+    @Test
+    void exportsLotSummaryWithQOkNokAndContainer() throws Exception {
+        var repo = mock(DouchageRepository.class);
+        var service = mock(DouchageService.class);
+        var excel = new DouchageExcelService(repo, service, ".");
+        var lot = new LotHistory(12, 1, "P112584523R02", 22, 20, 2, 20,
+                "operator", "AUDI", "S35", "R02", "S260144248",
+                java.time.LocalDateTime.of(2026, 11, 29, 10, 0),
+                java.time.LocalDateTime.of(2026, 11, 29, 11, 0), false);
+        when(repo.exportLots(1L, null, null)).thenReturn(java.util.List.of(lot));
+        try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            excel.exportLots(1L, null, null, output);
+            try (Workbook workbook = new XSSFWorkbook(new ByteArrayInputStream(output.toByteArray()))) {
+                Sheet sheet = workbook.getSheet("Lots");
+                assertEquals("Quantite Q", sheet.getRow(0).getCell(2).getStringCellValue());
+                assertEquals("22", sheet.getRow(1).getCell(2).getStringCellValue());
+                assertEquals("20", sheet.getRow(1).getCell(3).getStringCellValue());
+                assertEquals("2", sheet.getRow(1).getCell(4).getStringCellValue());
+                assertEquals("S260144248", sheet.getRow(1).getCell(7).getStringCellValue());
+            }
+        }
+    }
 }

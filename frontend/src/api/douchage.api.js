@@ -14,6 +14,7 @@ export const douchageApi = {
   validation: lotId => http.get(`/douchage/lots/${lotId}/validation`).then(unwrap),
   scan: (lotId, scanBrut) => http.post('/douchage/scans', { lotId, scanBrut }).then(unwrap),
   history: params => http.get('/douchage/historique', { params }).then(unwrap),
+  lotHistory: params => http.get('/douchage/historique/lots', { params }).then(unwrap),
   files: () => http.get('/douchage/files').then(unwrap),
   importExcel: (file, filename) => {
     const body = new FormData()
@@ -22,6 +23,9 @@ export const douchageApi = {
     return http.post('/douchage/import', body, { timeout: 120000 }).then(unwrap)
   },
   exportExcel: params => http.get('/douchage/historique/export', {
+    params, responseType: 'blob', timeout: 120000,
+  }).then(response => response.data),
+  exportLotExcel: params => http.get('/douchage/historique/lots/export', {
     params, responseType: 'blob', timeout: 120000,
   }).then(response => response.data),
 }

@@ -74,17 +74,39 @@ public class DouchageController {
     @GetMapping("/historique")
     public ApiResponse<History> history(@RequestParam(required = false) Long referenceId,
                                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-                                       @RequestParam(required = false) String resultat, @RequestParam(defaultValue = "1") int page) {
-        return ApiResponse.ok(repo.history(referenceId, date, resultat, page));
+                                       @RequestParam(required = false) String resultat,
+                                       @RequestParam(required = false) Long lotId,
+                                       @RequestParam(defaultValue = "1") int page) {
+        return ApiResponse.ok(repo.history(referenceId, date, resultat, lotId, page));
+    }
+
+    @GetMapping("/historique/lots")
+    public ApiResponse<LotHistoryPage> lotHistory(@RequestParam(required = false) Long referenceId,
+                                                  @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+                                                  @RequestParam(required = false) String resultat,
+                                                  @RequestParam(defaultValue = "1") int page) {
+        return ApiResponse.ok(repo.lotHistory(referenceId, date, resultat, page));
     }
 
     @GetMapping("/historique/export")
     public void export(@RequestParam(required = false) Long referenceId,
                        @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-                       @RequestParam(required = false) String resultat, HttpServletResponse response) throws IOException {
+                       @RequestParam(required = false) String resultat,
+                       @RequestParam(required = false) Long lotId,
+                       HttpServletResponse response) throws IOException {
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         response.setHeader("Content-Disposition", "attachment; filename=\"historique-douchage.xlsx\"");
-        excel.export(referenceId, date, resultat, response.getOutputStream());
+        excel.export(referenceId, date, resultat, lotId, response.getOutputStream());
+    }
+
+    @GetMapping("/historique/lots/export")
+    public void exportLots(@RequestParam(required = false) Long referenceId,
+                           @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+                           @RequestParam(required = false) String resultat,
+                           HttpServletResponse response) throws IOException {
+        response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        response.setHeader("Content-Disposition", "attachment; filename=\"historique-lots-douchage.xlsx\"");
+        excel.exportLots(referenceId, date, resultat, response.getOutputStream());
     }
 
     @GetMapping("/files")

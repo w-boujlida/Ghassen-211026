@@ -341,6 +341,14 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
                     datePiece: null, message: nok ? 'NOK : reference de la piece incorrecte.' : 'Piece conforme.' };
             } else if (pathname === '/api/douchage/historique') {
                 data = { scans, total: scans.length, page: 1, totalPages: 1 };
+            } else if (pathname === '/api/douchage/historique/lots') {
+                data = { lots: [{
+                    id: activeLot.id, referenceId: activeLot.referenceId, pnGalia: pn,
+                    quantite: activeLot.quantite, okCount: count, nokCount: 3, avancement: count,
+                    operateur: 'TEST', projet: 'AUDI', ligne: 'TEST', version: 'TEST',
+                    numeroContenant: activeLot.numeroContenant, createdAt: '2026-11-28T12:00:00',
+                    lastScanAt: '2026-11-28T12:01:00', complete: count >= activeLot.quantite
+                }], total: 1, page: 1, totalPages: 1 };
             } else if (/^\/api\/douchage\/lots\/\d+\/validation$/.test(pathname)) {
                 const lotId = Number(pathname.split('/')[4]);
                 const lot = [...containers.values()].find(lot => lot.id === lotId);
@@ -453,6 +461,12 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
         expect(scanRequests).toBe(6);
         await expect(page.locator('.douchage-counter')).toHaveText('1 / 2');
         await page.getByRole('button', { name: 'Historique', exact: true }).click();
+        await page.getByRole('button', { name: 'Par lot P / Q / S/M', exact: true }).click();
+        await expect(page.getByRole('columnheader', { name: 'Quantité Q', exact: true })).toBeVisible();
+        await expect(page.getByRole('columnheader', { name: 'Coiffes OK', exact: true })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Voir les coiffes', exact: true })).toBeVisible();
+        await page.getByRole('button', { name: 'Voir les coiffes', exact: true }).click();
+        await expect(page.locator('.douchage-lot-filter')).toContainText('Filtre lot');
         await expect(page.getByRole('columnheader', { name: 'Contenant S/M', exact: true })).toBeVisible();
         await expect(page.locator('tbody tr')).toHaveCount(4);
         await expect(page.getByRole('cell', { name: containingCode, exact: true })).toHaveCount(4);

@@ -37,6 +37,9 @@ export default function ControleDouchage() {
   const [filters, setFilters] = useState({ referenceId: '', date: '', resultat: '' })
   const [activeFilters, setActiveFilters] = useState({ referenceId: '', date: '', resultat: '' })
   const [history, setHistory] = useState({ scans: [], total: 0, page: 1, totalPages: 1 })
+  const [lotHistory, setLotHistory] = useState({ lots: [], total: 0, page: 1, totalPages: 1 })
+  const [historyView, setHistoryView] = useState('coiffe')
+  const [lotIdFilter, setLotIdFilter] = useState('')
   const piece = useRef(null)
   const audio = useRef(null)
   const inFlight = useRef(false)
@@ -59,10 +62,16 @@ export default function ControleDouchage() {
   useEffect(() => {
     if (tab !== 'history') return
     let alive = true
-    douchageApi.history({ ...activeFilters, page: 1 }).then(data => { if (alive) setHistory(data) })
-      .catch(error => { if (alive) setError(errorMessage(error)) })
+    if (historyView === 'lot') {
+      douchageApi.lotHistory({ ...activeFilters, page: 1 }).then(data => { if (alive) setLotHistory(data) })
+        .catch(error => { if (alive) setError(errorMessage(error)) })
+    } else {
+      douchageApi.history({ ...activeFilters, lotId: lotIdFilter || undefined, page: 1 })
+        .then(data => { if (alive) setHistory(data) })
+        .catch(error => { if (alive) setError(errorMessage(error)) })
+    }
     return () => { alive = false }
-  }, [tab, activeFilters])
+  }, [tab, activeFilters, historyView, lotIdFilter])
 
   useEffect(() => {
     if (tab !== 'admin') return
@@ -193,7 +202,9 @@ export default function ControleDouchage() {
 
   async function exportExcel() {
     await action(async () => {
-      const blob = await douchageApi.exportExcel(activeFilters)
+      const blob = historyView === 'lot'
+        ? await douchageApi.exportLotExcel(activeFilters)
+        : await douchageApi.exportExcel({ ...activeFilters, lotId: lotIdFilter || undefined })
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url
@@ -279,13 +290,19 @@ export default function ControleDouchage() {
         )}
         {tab === 'history' && (
           <section className="card douchage-panel">
+            <div className="douchage-history-view" role="group" aria-label="Mode d'affichage de l'historique">
+              <button type="button" className={`btn ${historyView === 'lot' ? 'btn-primary' : 'btn-outline'}`}
+                aria-pressed={historyView === 'lot'} onClick={() => setHistoryView('lot')}>Par lot P / Q / S/M</button>
+              <button type="button" className={`btn ${historyView === 'coiffe' ? 'btn-primary' : 'btn-outline'}`}
+                aria-pressed={historyView === 'coiffe'} onClick={() => setHistoryView('coiffe')}>Par coiffe / pièce</button>
+            </div>
             <form className="douchage-filters" onSubmit={event => { event.preventDefault(); setActiveFilters({ ...filters }) }}>
               <label>Référence<select className="form-select" value={filters.referenceId}
                 onChange={event => setFilters(previous => ({ ...previous, referenceId: event.target.value }))}>
                 <option value="">Toutes les références</option>
                 {references.map(ref => <option key={ref.id} value={ref.id}>{ref.pnGalia}{ref.active ? '' : ' (archivée)'}</option>)}
               </select></label>
-              <label>Date du scan (Africa/Tunis)<input type="date" className="form-input" value={filters.date}
+              <label>{historyView === 'lot' ? 'Date de préparation du lot (Africa/Tunis)' : 'Date du scan (Africa/Tunis)'}<input type="date" className="form-input" value={filters.date}
                 onChange={event => setFilters(previous => ({ ...previous, date: event.target.value }))} /></label>
               <label>Résultat<select className="form-select" value={filters.resultat}
                 onChange={event => setFilters(previous => ({ ...previous, resultat: event.target.value }))}>
@@ -294,20 +311,50 @@ export default function ControleDouchage() {
               <button className="btn btn-primary" disabled={busy}>Filtrer</button>
               <button type="button" className="btn btn-outline" disabled={busy} onClick={exportExcel}>Exporter Excel (filtres actifs)</button>
             </form>
-            <p>{history.total} scan(s)</p>
-            <div className="table-wrapper"><table className="data-table">
-              <thead><tr><th>ID / Lot</th><th>Contenant S/M</th><th>PN GALIA</th><th>Scan brut</th><th>Champ de travail</th><th>Résultat</th><th>Date scan</th><th>Date pièce</th><th>Opérateur</th><th>Validation</th></tr></thead>
-              <tbody>{history.scans.map(row => <tr key={row.id}>
-                <td>{row.id} / {row.lotId}</td><td>{row.numeroContenant || 'Ancien lot sans S/M'}</td><td>{row.pnGalia}</td><td>{row.scanBrut}</td><td>{row.champTravail}</td>
-                <td><span className={`douchage-badge ${row.resultat.toLowerCase()}`}>{row.resultat}</span></td>
-                <td>{displayDate(row.dateScan)}</td><td>{displayDate(row.datePiece)}</td><td>{row.operateur}</td>
-                <td>{row.operateur === user?.matricule && <button className="btn btn-outline" disabled={busy}
-                  onClick={() => showValidation(row.lotId)}>Étiquette lot #{row.lotId}</button>}</td>
-              </tr>)}
-              {!history.scans.length && <tr><td colSpan={10}>Aucun scan pour ces filtres.</td></tr>}</tbody>
-            </table></div>
-            <Pagination page={history.page} totalPages={history.totalPages} total={history.total} limit={50}
-              onPage={page => action(async () => setHistory(await douchageApi.history({ ...activeFilters, page })))} />
+            {historyView === 'lot' ? (
+              <>
+                <p>{lotHistory.total} lot(s)</p>
+                <div className="table-wrapper"><table className="data-table">
+                  <thead><tr><th>Lot</th><th>PN GALIA</th><th>Quantité Q</th><th>Coiffes OK</th><th>Coiffes NOK</th><th>Avancement</th><th>Contenant S/M</th><th>Projet / Ligne / Version</th><th>Opérateur</th><th>Date préparation</th><th>État</th><th>Coiffes</th></tr></thead>
+                  <tbody>{lotHistory.lots.map(row => <tr key={row.id}>
+                    <td>Lot #{row.id}</td><td>{row.pnGalia}</td><td><strong>{row.quantite}</strong></td>
+                    <td><span className="douchage-badge ok">{row.okCount}</span></td>
+                    <td><span className="douchage-badge nok">{row.nokCount}</span></td>
+                    <td><strong>{row.avancement} / {row.quantite}</strong></td>
+                    <td>{row.numeroContenant || 'Ancien lot sans S/M'}</td>
+                    <td>{row.projet || '-'} / {row.ligne || '-'} / {row.version || '-'}</td>
+                    <td>{row.operateur}</td><td>{displayDate(row.createdAt)}</td>
+                    <td><span className={`douchage-badge ${row.complete ? 'ok' : 'nok'}`}>{row.complete ? 'COMPLET' : 'INCOMPLET'}</span></td>
+                    <td><button type="button" className="btn btn-outline" disabled={busy}
+                      onClick={() => { setLotIdFilter(String(row.id)); setHistoryView('coiffe') }}>Voir les coiffes</button></td>
+                  </tr>)}
+                  {!lotHistory.lots.length && <tr><td colSpan={12}>Aucun lot pour ces filtres.</td></tr>}</tbody>
+                </table></div>
+                <Pagination page={lotHistory.page} totalPages={lotHistory.totalPages} total={lotHistory.total} limit={50}
+                  onPage={page => action(async () => setLotHistory(await douchageApi.lotHistory({ ...activeFilters, page })))} />
+              </>
+            ) : (
+              <>
+                {lotIdFilter && <div className="douchage-lot-filter">
+                  <strong>Filtre lot #{lotIdFilter}</strong>
+                  <button type="button" className="btn btn-outline" onClick={() => setLotIdFilter('')}>Voir toutes les coiffes</button>
+                </div>}
+                <p>{history.total} scan(s){lotIdFilter ? ` dans le lot #${lotIdFilter}` : ''}</p>
+                <div className="table-wrapper"><table className="data-table">
+                  <thead><tr><th>ID / Lot</th><th>Contenant S/M</th><th>PN GALIA</th><th>Scan brut</th><th>Champ de travail</th><th>Résultat</th><th>Date scan</th><th>Date pièce</th><th>Opérateur</th><th>Validation</th></tr></thead>
+                  <tbody>{history.scans.map(row => <tr key={row.id}>
+                    <td>{row.id} / {row.lotId}</td><td>{row.numeroContenant || 'Ancien lot sans S/M'}</td><td>{row.pnGalia}</td><td>{row.scanBrut}</td><td>{row.champTravail}</td>
+                    <td><span className={`douchage-badge ${row.resultat.toLowerCase()}`}>{row.resultat}</span></td>
+                    <td>{displayDate(row.dateScan)}</td><td>{displayDate(row.datePiece)}</td><td>{row.operateur}</td>
+                    <td>{row.operateur === user?.matricule && <button className="btn btn-outline" disabled={busy}
+                      onClick={() => showValidation(row.lotId)}>Étiquette lot #{row.lotId}</button>}</td>
+                  </tr>)}
+                  {!history.scans.length && <tr><td colSpan={10}>Aucune coiffe pour ces filtres.</td></tr>}</tbody>
+                </table></div>
+                <Pagination page={history.page} totalPages={history.totalPages} total={history.total} limit={50}
+                  onPage={page => action(async () => setHistory(await douchageApi.history({ ...activeFilters, lotId: lotIdFilter || undefined, page })))} />
+              </>
+            )}
           </section>
         )}
         {tab === 'admin' && (

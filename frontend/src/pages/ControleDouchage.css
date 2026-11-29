@@ -54,6 +54,8 @@
 .douchage-badge { padding: 6px 12px; border-radius: 8px; font-weight: 700; }
 .douchage-panel .douchage-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px; }
 .douchage-filters label { display: grid; gap: 8px; }
+.douchage-history-view { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.douchage-lot-filter { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0; padding: 12px 14px; border-left: 5px solid #2563eb; background: #eff6ff; }
 .douchage-panel .table-wrapper { overflow-x: auto; }
 .douchage-panel .data-table { width: 100%; }
 .douchage-panel .data-table th, .douchage-panel .data-table td { font-size: 16px; padding: 12px; overflow-wrap: anywhere; }

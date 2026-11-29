@@ -80,6 +80,11 @@ class DouchageOracleTest {
                 assertEquals(2, service.start(reprise, lot.operateur()).quantite());
                 assertEquals(2, repo.history(ref.id(), LocalDate.now(DouchageRules.ZONE), null, 1).total());
                 assertTrue(repo.history(ref.id(), null, null, 1).scans().stream().allMatch(scan -> contenant.equals(scan.numeroContenant())));
+                var lotSummary = repo.lotHistory(ref.id(), null, null, 1);
+                assertTrue(lotSummary.lots().stream().anyMatch(summary ->
+                        summary.id() == lot.id() && summary.quantite() == 2
+                        && summary.okCount() == 1 && summary.nokCount() == 1
+                        && contenant.equals(summary.numeroContenant())));
                 var excel = new DouchageExcelService(repo, service, ".");
                 try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
                     excel.export(ref.id(), LocalDate.now(DouchageRules.ZONE), "OK", output);

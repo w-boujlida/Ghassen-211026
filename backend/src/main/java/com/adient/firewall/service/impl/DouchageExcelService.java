@@ -97,9 +97,9 @@ public class DouchageExcelService {
         return row == null ? "" : formatter.formatCellValue(row.getCell(1), evaluator).trim();
     }
 
-    public void export(Long referenceId, LocalDate date, String result, OutputStream output) throws IOException {
+    public void export(Long referenceId, LocalDate date, String result, Long lotId, OutputStream output) throws IOException {
         // Validate filters before writing any workbook bytes.
-        List<Scan> rows = repo.exportPage(referenceId, date, result, 0);
+        List<Scan> rows = repo.exportPage(referenceId, date, result, lotId, 0);
         try (SXSSFWorkbook workbook = new SXSSFWorkbook(100)) {
             String[] headers = {"ID", "PN GALIA", "Lot", "Scan brut", "Champ de travail", "Resultat",
                     "Date scan (Africa/Tunis)", "Date piece", "Operateur", "Contenant S/M"};
@@ -125,7 +125,40 @@ public class DouchageExcelService {
                     for (int i = 0; i < values.length; i++) row.createCell(i).setCellValue(values[i]);
                     after = scan.id();
                 }
-                rows = repo.exportPage(referenceId, date, result, after);
+                rows = repo.exportPage(referenceId, date, result, lotId, after);
+            }
+            workbook.write(output);
+        }
+    }
+
+    public void export(Long referenceId, LocalDate date, String result, OutputStream output) throws IOException {
+        export(referenceId, date, result, null, output);
+    }
+
+    public void exportLots(Long referenceId, LocalDate date, String result, OutputStream output) throws IOException {
+        List<LotHistory> rows = repo.exportLots(referenceId, date, result);
+        try (SXSSFWorkbook workbook = new SXSSFWorkbook(100)) {
+            String[] headers = {"Lot", "PN GALIA", "Quantite Q", "Coiffes OK", "Coiffes NOK",
+                    "Avancement", "Etat", "Contenant S/M", "Projet", "Ligne", "Version",
+                    "Operateur", "Date creation", "Dernier scan"};
+            Sheet sheet = workbook.createSheet("Lots");
+            Row header = sheet.createRow(0);
+            for (int i = 0; i < headers.length; i++) {
+                header.createCell(i).setCellValue(headers[i]);
+                sheet.setColumnWidth(i, 25 * 256);
+            }
+            sheet.createFreezePane(0, 1);
+            DateTimeFormatter dateTime = DateTimeFormatter.ofPattern("dd/MM/uuuu HH:mm:ss");
+            int rowNumber = 1;
+            for (LotHistory lot : rows) {
+                Row row = sheet.createRow(rowNumber++);
+                String[] values = {Long.toString(lot.id()), lot.pnGalia(), Integer.toString(lot.quantite()),
+                        Long.toString(lot.okCount()), Long.toString(lot.nokCount()),
+                        lot.avancement() + "/" + lot.quantite(), lot.complete() ? "COMPLET" : "INCOMPLET",
+                        Objects.toString(lot.numeroContenant(), ""), lot.projet(), lot.ligne(), lot.version(),
+                        lot.operateur(), lot.createdAt() == null ? "" : lot.createdAt().format(dateTime),
+                        lot.lastScanAt() == null ? "" : lot.lastScanAt().format(dateTime)};
+                for (int i = 0; i < values.length; i++) row.createCell(i).setCellValue(values[i]);
             }
             workbook.write(output);
         }
