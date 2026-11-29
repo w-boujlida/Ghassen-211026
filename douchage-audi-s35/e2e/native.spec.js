@@ -477,7 +477,7 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
         await page.getByRole('button', { name: 'Rechercher', exact: true }).click();
         await expect(page.locator('.douchage-history-results')).toContainText('lot');
         await expect(page.getByRole('columnheader', { name: 'Quantité Q', exact: true })).toBeVisible();
-        await expect(page.getByRole('columnheader', { name: 'Coiffes OK', exact: true })).toBeVisible();
+        await expect(page.getByRole('columnheader', { name: 'OK / NOK', exact: true })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Voir les coiffes', exact: true })).toBeVisible();
         await page.getByRole('button', { name: 'Voir les coiffes', exact: true }).click();
         await expect(page.locator('.douchage-lot-filter')).toContainText('Filtre lot');
