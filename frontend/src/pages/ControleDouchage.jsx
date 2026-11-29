@@ -153,7 +153,9 @@ export default function ControleDouchage() {
       setResult(response)
       setLot(previous => ({ ...previous, avancement: response.avancement }))
       if (response.doublon || response.resultat === 'NOK') beep()
-      if (response.resultat === 'NOK' && !response.doublon) {
+      if (response.doublon) {
+        setNokAlert({ kind: 'duplicate', message: response.message, pnGalia: lot.pnGalia, scanBrut: scan })
+      } else if (response.resultat === 'NOK') {
         setNokAlert({ message: response.message, pnGalia: lot.pnGalia, scanBrut: scan })
       }
       setScan('')
@@ -365,7 +367,11 @@ export default function ControleDouchage() {
       {showGuide && <DouchageGuide onClose={() => setShowGuide(false)} />}
       {validation && <DouchageValidation validation={validation} onClose={() => setValidation(null)}
         onNext={tab === 'scan' && canWrite ? () => { setValidation(null); setError(''); setShowLotSetup(true) } : undefined} />}
-      {nokAlert && <DouchageNokAlert alert={nokAlert} onAcknowledge={() => setNokAlert(null)} />}
+      {nokAlert && <DouchageNokAlert alert={nokAlert} onAcknowledge={() => {
+        setNokAlert(null)
+        setScan('')
+        autoAttempt.current = null
+      }} />}
     </div>
   )
 }

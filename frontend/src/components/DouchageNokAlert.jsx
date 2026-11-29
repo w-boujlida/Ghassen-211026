@@ -5,6 +5,8 @@ export default function DouchageNokAlert({ alert, onAcknowledge }) {
   const dialog = useRef(null)
   const message = useRef(null)
   const acknowledge = useRef(null)
+  const duplicate = alert.kind === 'duplicate'
+  const title = duplicate ? 'DOUBLON — Pièce déjà lue' : 'NOK — Pièce non conforme'
 
   useEffect(() => {
     const node = dialog.current
@@ -22,15 +24,17 @@ export default function DouchageNokAlert({ alert, onAcknowledge }) {
           event.preventDefault()
         }
       }}>
-      <header><h2 id="douchage-nok-title">NOK — Pièce non conforme</h2></header>
+      <header><h2 id="douchage-nok-title">{title}</h2></header>
       <div className="douchage-nok-content">
         <p ref={message} id="douchage-nok-message" tabIndex={-1}>{alert.message}</p>
         <dl>
           <dt>Référence GALIA attendue</dt><dd>{alert.pnGalia}</dd>
           <dt>Scan lu</dt><dd>{alert.scanBrut}</dd>
         </dl>
-        <p><strong>Cette pièce n'est pas comptée.</strong> Vérifiez sa référence avant de continuer.</p>
-        <p>Le douchage est bloqué jusqu'à confirmation de lecture. La confirmation ne rend pas la pièce conforme.</p>
+        {duplicate
+          ? <p><strong>Cette pièce n'est pas comptée une seconde fois.</strong> Vérifiez le lot avant de continuer.</p>
+          : <p><strong>Cette pièce n'est pas comptée.</strong> Vérifiez sa référence avant de continuer.</p>}
+        <p>Le douchage est bloqué jusqu'à confirmation de lecture.</p>
       </div>
       <footer><button ref={acknowledge} type="button" onClick={onAcknowledge}>OK, j'ai lu</button></footer>
     </dialog>, document.body
