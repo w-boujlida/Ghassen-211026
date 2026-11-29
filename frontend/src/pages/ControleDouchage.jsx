@@ -138,6 +138,21 @@ export default function ControleDouchage() {
     finally { inFlight.current = false; setBusy(false) }
   }
 
+  function resetDouchageView({ clearLot = true, openPreparation = false } = {}) {
+    setTab('scan')
+    setAutoScan(true)
+    setScan('')
+    setResult(null)
+    setError('')
+    setValidation(null)
+    setNokAlert(null)
+    setIncompleteAlert(null)
+    setResumeLotAlert(null)
+    setShowGuide(false)
+    setShowLotSetup(openPreparation)
+    if (clearLot) setLot(null)
+  }
+
   async function startLot(type) {
     await action(async () => {
       await enableAudio()
@@ -147,6 +162,8 @@ export default function ControleDouchage() {
       setScan('')
       setValidation(null)
       setResult(null)
+      setTab('scan')
+      setAutoScan(true)
       setShowLotSetup(false)
     })
   }
@@ -155,10 +172,7 @@ export default function ControleDouchage() {
     if (!lot) return
     await action(async () => {
       await douchageApi.markLotIncomplete(lot.id)
-      setIncompleteAlert(null)
-      setScan('')
-      setResult(null)
-      setLot(null)
+      resetDouchageView()
       setNotice(`Lot #${lot.id} mis en incomplet. Vous pourrez le reprendre depuis sa référence P ou son contenant S/M.`)
     })
   }
@@ -171,6 +185,8 @@ export default function ControleDouchage() {
       setResumeLotAlert(null)
       setScan('')
       setResult(null)
+      setTab('scan')
+      setAutoScan(true)
       setNotice(`Lot incomplet #${resumeLotAlert.id} repris : ${resumed.avancement} / ${resumed.quantite}.`)
     })
   }
@@ -449,20 +465,20 @@ export default function ControleDouchage() {
       </div>
       {canWrite && tab === 'scan' && showLotSetup && (
         <DouchageLotSetup current={lot} references={activeReferences} submitting={busy} error={error}
-          onClose={() => setShowLotSetup(false)} onConfirm={startLot} onHelp={() => setShowGuide(true)} />
+          onClose={() => resetDouchageView({ clearLot: false })} onConfirm={startLot} onHelp={() => setShowGuide(true)} />
       )}
       {showGuide && <DouchageGuide onClose={() => setShowGuide(false)} />}
-      {validation && <DouchageValidation validation={validation} onClose={() => setValidation(null)}
-        onNext={tab === 'scan' && canWrite ? () => { setValidation(null); setError(''); setShowLotSetup(true) } : undefined} />}
+      {validation && <DouchageValidation validation={validation} onClose={() => resetDouchageView()}
+        onNext={tab === 'scan' && canWrite ? () => resetDouchageView({ openPreparation: true }) : undefined} />}
       {nokAlert && <DouchageNokAlert alert={nokAlert} onAcknowledge={() => {
         setNokAlert(null)
         setScan('')
         autoAttempt.current = null
       }} />}
       {incompleteAlert && <DouchageIncompleteAlert lot={incompleteAlert} busy={busy}
-        onConfirm={markLotIncomplete} onCancel={() => setIncompleteAlert(null)} />}
+        onConfirm={markLotIncomplete} onCancel={() => resetDouchageView({ clearLot: false })} />}
       {resumeLotAlert && <DouchageResumeLotAlert lot={resumeLotAlert} busy={busy}
-        onContinue={continueResumeLot} onCancel={() => setResumeLotAlert(null)} />}
+        onContinue={continueResumeLot} onCancel={() => resetDouchageView({ clearLot: false })} />}
     </div>
   )
 }

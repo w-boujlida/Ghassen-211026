@@ -485,6 +485,8 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
         await incompleteAlert.getByRole('button', { name: "OK, j'ai lu — mettre incomplet", exact: true }).click();
         await expect(incompleteAlert).not.toBeVisible();
         await expect(page.locator('.douchage-notice')).toContainText('mis en incomplet');
+        await expect(page.getByRole('button', { name: 'Douchage', exact: true })).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.getByRole('checkbox', { name: 'Validation automatique (douchette)', exact: true })).toBeChecked();
         await page.getByRole('button', { name: 'Préparer le lot', exact: true }).click();
         await page.locator('#douchage-reference-code').fill(pn);
         await page.locator('#douchage-reference-code').press('Enter');
@@ -534,6 +536,11 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
         await expect(label).toContainText(nextCode);
         await expect(label).toContainText('1 / 1');
         await expect(scanner).toBeDisabled();
+        await label.getByRole('button', { name: 'Fermer', exact: true }).click();
+        await expect(label).not.toBeVisible();
+        await expect(page.getByRole('button', { name: 'Douchage', exact: true })).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.getByRole('checkbox', { name: 'Validation automatique (douchette)', exact: true })).toBeChecked();
+        await expect(page.locator('.douchage-counter')).toHaveText('0 / -');
         expect(unexpectedRequests).toEqual([]);
         expect(runtimeErrors).toEqual([]);
     } finally {
