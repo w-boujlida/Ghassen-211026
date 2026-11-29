@@ -30,9 +30,13 @@ public final class DouchageDto {
                            Long resumeLotAvancement, String resumeLotNumeroContenant) {}
     public record History(List<Scan> scans, long total, int page, int totalPages) {}
     public record LotHistory(long id, long referenceId, String pnGalia, int quantite, long okCount,
-                             long nokCount, long avancement, String operateur, String projet, String ligne,
+                             long nokCount, long melangeCount, long avancement, String operateur, String projet, String ligne,
                              String version, String numeroContenant, LocalDateTime createdAt,
                              LocalDateTime lastScanAt, boolean complete, String status) {}
     public record LotHistoryPage(List<LotHistory> lots, long total, int page, int totalPages) {}
+    public record ReportingPn(String pnGalia, long lots, long okCount, long nokCount, long melangeCount) {}
+    public record ReportingSummary(long lots, long completeLots, long incompleteLots, long currentLots,
+                                   long scans, long okCount, long nokCount, long melangeCount,
+                                   List<ReportingPn> topPn) {}
     public record ImportReport(int ajoutees, int doublons, int ignorees, List<String> avertissements) {}
 }

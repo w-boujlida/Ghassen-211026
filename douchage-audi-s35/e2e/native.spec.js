@@ -338,14 +338,15 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
                     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
                     return;
                 }
+                const melange = raw.startsWith('MELANGE');
                 const nok = raw.startsWith('WRONG');
-                if (!nok) count++;
+                if (!nok && !melange) count++;
                 activeLot.avancement = count;
                 scans.push({ id: scanRequests, lotId: activeLot.id, pnGalia: pn, scanBrut: raw,
-                    champTravail: raw.slice(0, 12), resultat: nok ? 'NOK' : 'OK', dateScan: '2026-11-28T12:00:00',
+                    champTravail: raw.slice(0, 12), resultat: melange ? 'MELANGE' : nok ? 'NOK' : 'OK', dateScan: '2026-11-28T12:00:00',
                     datePiece: null, operateur: 'TEST', numeroContenant: activeLot.numeroContenant });
-                data = { resultat: nok ? 'NOK' : 'OK', doublon: false, avancement: count, quantite: activeLot.quantite,
-                    datePiece: null, message: nok ? 'NOK : reference de la piece incorrecte.' : 'Piece conforme.' };
+                data = { resultat: melange ? 'MELANGE' : nok ? 'NOK' : 'OK', doublon: false, avancement: count, quantite: activeLot.quantite,
+                    datePiece: null, message: melange ? "MÉLANGE : cette pièce appartient à une autre référence PN GALIA. Prière d’inserer le TAMPON." : nok ? 'NOK : reference de la piece incorrecte.' : 'Piece conforme.' };
             } else if (pathname === '/api/douchage/historique') {
                 data = { scans, total: scans.length, page: 1, totalPages: 1 };
             } else if (pathname === '/api/douchage/historique/lots') {
@@ -357,6 +358,15 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
                     lastScanAt: '2026-11-28T12:01:00', complete: count >= activeLot.quantite,
                     status: count >= activeLot.quantite ? 'TERMINE' : 'EN_COURS'
                 }], total: 1, page: 1, totalPages: 1 };
+            } else if (pathname === '/api/douchage/reporting') {
+                data = { lots: 1, completeLots: 0, incompleteLots: 1, currentLots: 0,
+                    scans: scans.length, okCount: scans.filter(scan => scan.resultat === 'OK').length,
+                    nokCount: scans.filter(scan => scan.resultat === 'NOK').length,
+                    melangeCount: scans.filter(scan => scan.resultat === 'MELANGE').length,
+                    topPn: [{ pnGalia: pn, lots: 1,
+                        okCount: scans.filter(scan => scan.resultat === 'OK').length,
+                        nokCount: scans.filter(scan => scan.resultat === 'NOK').length,
+                        melangeCount: scans.filter(scan => scan.resultat === 'MELANGE').length }] };
             } else if (/^\/api\/douchage\/lots\/\d+\/validation$/.test(pathname)) {
                 const lotId = Number(pathname.split('/')[4]);
                 const lot = [...containers.values()].find(lot => lot.id === lotId);
@@ -435,7 +445,17 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
         await expect(duplicateAlert).not.toBeVisible();
         await expect(scanner).toBeFocused();
         await expect(scanner).toHaveValue('');
-        expect(scanRequests).toBe(2);
+        await scanner.fill('MELANGE-OTHER-PN');
+        await page.waitForTimeout(350);
+        const melangeAlert = page.getByRole('alertdialog', { name: "MÉLANGE — Pièce d'une autre référence", exact: true });
+        await expect(melangeAlert).toBeVisible();
+        await expect(melangeAlert).toContainText('Prière d’inserer le TAMPON');
+        await expect(scanner).toBeDisabled();
+        await melangeAlert.getByRole('button', { name: "OK, j'ai lu", exact: true }).click();
+        await expect(melangeAlert).not.toBeVisible();
+        await expect(scanner).toBeFocused();
+        await expect(page.locator('.douchage-counter')).toHaveText('0 / 2');
+        expect(scanRequests).toBe(3);
         await scanner.pressSequentially(pn.slice(1) + '01S040910210726', { delay: 10 });
         await expect(page.locator('.douchage-result')).toHaveClass(/ok/);
         await expect(page.locator('.douchage-counter')).toHaveText('1 / 2');
@@ -450,23 +470,23 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
         await expect(scanner).toBeFocused();
         await expect(page.locator('.douchage-counter')).toHaveText('1 / 2');
         await page.waitForTimeout(650);
-        expect(scanRequests).toBe(4);
+        expect(scanRequests).toBe(5);
         await automatic.uncheck();
         await expect(page.getByRole('list', { name: 'Étapes du douchage', exact: true })).toContainText('Une pièce, puis Entrée');
         await expect(scanner).toBeFocused();
         await scanner.fill('WRONG-MANUAL');
         await page.waitForTimeout(650);
-        expect(scanRequests).toBe(4);
+        expect(scanRequests).toBe(5);
         await page.getByRole('button', { name: 'Valider', exact: true }).click();
         await expect(alert).toBeVisible();
-        expect(scanRequests).toBe(5);
+        expect(scanRequests).toBe(6);
         await alert.getByRole('button', { name: "OK, j'ai lu", exact: true }).click();
         await automatic.check();
         await scanner.fill('ERROR-TEST');
         await expect(page.getByRole('alert')).toContainText('Erreur de test temporaire.');
         await expect(scanner).toHaveValue('ERROR-TEST');
         await page.waitForTimeout(650);
-        expect(scanRequests).toBe(6);
+        expect(scanRequests).toBe(7);
         await expect(page.locator('.douchage-counter')).toHaveText('1 / 2');
         await page.getByRole('button', { name: 'Historique', exact: true }).click();
         await page.getByRole('button', { name: 'Par lot P / Q / S/M', exact: true }).click();
@@ -484,6 +504,10 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
         await expect(page.getByRole('columnheader', { name: 'Contenant S/M', exact: true })).toBeVisible();
         await expect(page.locator('tbody tr')).toHaveCount(4);
         await expect(page.getByRole('cell', { name: containingCode, exact: true })).toHaveCount(4);
+        await page.getByRole('button', { name: 'Reporting', exact: true }).click();
+        await expect(page.getByRole('heading', { name: 'Reporting de douchage', exact: true })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Télécharger le rapport PPT', exact: true })).toBeVisible();
+        await expect(page.locator('.douchage-reporting-results')).toContainText('MÉLANGE');
         await page.getByRole('button', { name: 'Douchage', exact: true }).click();
         await page.getByRole('button', { name: 'Mettre ce lot incomplet', exact: true }).click();
         const incompleteAlert = page.getByRole('alertdialog', { name: 'Mettre le lot incomplet', exact: true });

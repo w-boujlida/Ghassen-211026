@@ -56,7 +56,7 @@ public class DouchageRepository {
                     PN_GALIA VARCHAR2(128 CHAR) NOT NULL,
                     SCAN_BRUT VARCHAR2(512 CHAR) NOT NULL,
                     CHAMP_TRAVAIL VARCHAR2(12 CHAR) NOT NULL,
-                    RESULTAT VARCHAR2(3 CHAR) NOT NULL CHECK (RESULTAT IN ('OK','NOK')),
+                    RESULTAT VARCHAR2(7 CHAR) NOT NULL CHECK (RESULTAT IN ('OK','NOK','MELANGE')),
                     DATE_SCAN TIMESTAMP NOT NULL,
                     DATE_PIECE DATE,
                     OPERATEUR VARCHAR2(100 CHAR) NOT NULL,
@@ -82,6 +82,7 @@ public class DouchageRepository {
                     CHECK (STATUT IN ('EN_COURS','INCOMPLET','TERMINE'))
                 )
                 """);
+        ensureMelangeResult();
         index("IDX_DOUCHAGE_HISTORY", "SYSTEM.DOUCHAGE_SCANS(REFERENCE_ID, DATE_SCAN)", false);
         index("IDX_DOUCHAGE_LOT", "SYSTEM.DOUCHAGE_SCANS(LOT_ID, RESULTAT)", false);
         index("IDX_DOUCHAGE_OPERATOR", "SYSTEM.DOUCHAGE_LOTS(REFERENCE_ID, OPERATEUR, ID)", false);
@@ -101,6 +102,34 @@ public class DouchageRepository {
         Integer count = db.queryForObject("SELECT COUNT(*) FROM ALL_INDEXES WHERE OWNER='SYSTEM' AND INDEX_NAME=?", Integer.class, name);
         if (count == null) throw new IllegalStateException("Impossible de verifier les index douchage.");
         if (count == 0) db.execute("CREATE " + (unique ? "UNIQUE " : "") + "INDEX SYSTEM." + name + " ON " + target);
+    }
+
+    private void ensureMelangeResult() {
+        db.execute("ALTER TABLE SYSTEM.DOUCHAGE_SCANS MODIFY (RESULTAT VARCHAR2(7 CHAR))");
+        List<Map<String, Object>> checks = db.queryForList("""
+                SELECT CONSTRAINT_NAME, SEARCH_CONDITION_V6 AS SEARCH_CONDITION
+                FROM ALL_CONSTRAINTS
+                WHERE OWNER='SYSTEM' AND TABLE_NAME='DOUCHAGE_SCANS'
+                  AND CONSTRAINT_TYPE='C'
+                """);
+        for (Map<String, Object> check : checks) {
+            String name = Objects.toString(check.get("CONSTRAINT_NAME"), "");
+            String condition = Objects.toString(check.get("SEARCH_CONDITION"), "").toUpperCase(Locale.ROOT);
+            if (condition.contains("RESULTAT") && condition.contains("'NOK'")
+                    && !condition.contains("'MELANGE'")) {
+                db.execute("ALTER TABLE SYSTEM.DOUCHAGE_SCANS DROP CONSTRAINT \"" + name + "\"");
+            }
+        }
+        Integer named = db.queryForObject("""
+                SELECT COUNT(*) FROM ALL_CONSTRAINTS
+                WHERE OWNER='SYSTEM' AND TABLE_NAME='DOUCHAGE_SCANS'
+                  AND CONSTRAINT_NAME='CK_DOUCHAGE_SCAN_RESULTAT'
+                """, Integer.class);
+        if (named == null) throw new IllegalStateException("Impossible de verifier le resultat MELANGE.");
+        if (named == 0) db.execute("""
+                ALTER TABLE SYSTEM.DOUCHAGE_SCANS ADD CONSTRAINT CK_DOUCHAGE_SCAN_RESULTAT
+                CHECK (RESULTAT IN ('OK','NOK','MELANGE'))
+                """);
     }
 
     public List<Reference> references(boolean archived) {
@@ -229,7 +258,7 @@ public class DouchageRepository {
 
     private record Filter(String sql, List<Object> args) {}
     private Filter filter(Long referenceId, LocalDate date, String result, Long lotId, String search) {
-        if (result != null && !result.isBlank() && !Set.of("OK", "NOK").contains(result)) throw new IllegalArgumentException("Resultat invalide.");
+        if (result != null && !result.isBlank() && !Set.of("OK", "NOK", "MELANGE").contains(result)) throw new IllegalArgumentException("Resultat invalide.");
         StringBuilder sql = new StringBuilder(" FROM SYSTEM.DOUCHAGE_SCANS s JOIN SYSTEM.DOUCHAGE_LOTS l ON l.ID=s.LOT_ID WHERE 1=1");
         List<Object> args = new ArrayList<>();
         if (referenceId != null) { sql.append(" AND s.REFERENCE_ID=?"); args.add(referenceId); }
@@ -282,7 +311,7 @@ public class DouchageRepository {
     }
 
     private String lotHistoryFilter(Long referenceId, LocalDate date, String result, String status, String search, List<Object> args) {
-        if (result != null && !result.isBlank() && !Set.of("OK", "NOK").contains(result)) {
+        if (result != null && !result.isBlank() && !Set.of("OK", "NOK", "MELANGE").contains(result)) {
             throw new IllegalArgumentException("Resultat invalide.");
         }
         StringBuilder sql = new StringBuilder(" FROM SYSTEM.DOUCHAGE_LOTS l JOIN SYSTEM.DOUCHAGE_REFERENCES r ON r.ID=l.REFERENCE_ID WHERE 1=1");
@@ -312,6 +341,8 @@ public class DouchageRepository {
             sql.append(" AND EXISTS (SELECT 1 FROM SYSTEM.DOUCHAGE_SCANS s WHERE s.LOT_ID=l.ID AND s.RESULTAT='OK')");
         } else if ("NOK".equals(result)) {
             sql.append(" AND EXISTS (SELECT 1 FROM SYSTEM.DOUCHAGE_SCANS s WHERE s.LOT_ID=l.ID AND s.RESULTAT='NOK')");
+        } else if ("MELANGE".equals(result)) {
+            sql.append(" AND EXISTS (SELECT 1 FROM SYSTEM.DOUCHAGE_SCANS s WHERE s.LOT_ID=l.ID AND s.RESULTAT='MELANGE')");
         }
         return sql.toString();
     }
@@ -323,7 +354,7 @@ public class DouchageRepository {
         Timestamp created = rs.getTimestamp("CREATED_AT");
         String status = Objects.toString(rs.getString("STATUT"), "EN_COURS");
         return new LotHistory(rs.getLong("ID"), rs.getLong("REFERENCE_ID"), rs.getString("PN_GALIA"),
-                quantity, okCount, rs.getLong("NOK_COUNT"), okCount, rs.getString("OPERATEUR"),
+                quantity, okCount, rs.getLong("NOK_COUNT"), rs.getLong("MELANGE_COUNT"), okCount, rs.getString("OPERATEUR"),
                 Objects.toString(rs.getString("PROJET"), ""), Objects.toString(rs.getString("LIGNE"), ""),
                 Objects.toString(rs.getString("VERSION"), ""), rs.getString("NUMERO_CONTENANT"),
                 created == null ? null : created.toLocalDateTime(),
@@ -343,6 +374,7 @@ public class DouchageRepository {
                        l.NUMERO_CONTENANT,l.CREATED_AT,NVL(l.STATUT,'EN_COURS') AS STATUT,
                        (SELECT COUNT(*) FROM SYSTEM.DOUCHAGE_SCANS s WHERE s.LOT_ID=l.ID AND s.RESULTAT='OK') AS OK_COUNT,
                        (SELECT COUNT(*) FROM SYSTEM.DOUCHAGE_SCANS s WHERE s.LOT_ID=l.ID AND s.RESULTAT='NOK') AS NOK_COUNT,
+                       (SELECT COUNT(*) FROM SYSTEM.DOUCHAGE_SCANS s WHERE s.LOT_ID=l.ID AND s.RESULTAT='MELANGE') AS MELANGE_COUNT,
                        (SELECT MAX(s.DATE_SCAN) FROM SYSTEM.DOUCHAGE_SCANS s WHERE s.LOT_ID=l.ID) AS LAST_SCAN_AT
                 """;
         List<LotHistory> lots = db.query(select + filter + " ORDER BY l.ID DESC OFFSET ? ROWS FETCH NEXT 50 ROWS ONLY",
@@ -352,6 +384,48 @@ public class DouchageRepository {
 
     public LotHistoryPage lotHistory(Long referenceId, LocalDate date, String result, int page) {
         return lotHistory(referenceId, date, result, null, null, page);
+    }
+
+    public ReportingSummary reporting(Long referenceId, LocalDate date) {
+        StringBuilder lotWhere = new StringBuilder(" WHERE 1=1");
+        List<Object> lotArgs = new ArrayList<>();
+        if (referenceId != null) { lotWhere.append(" AND l.REFERENCE_ID=?"); lotArgs.add(referenceId); }
+        if (date != null) {
+            lotWhere.append(" AND l.CREATED_AT>=? AND l.CREATED_AT<?");
+            lotArgs.add(Timestamp.valueOf(date.atStartOfDay()));
+            lotArgs.add(Timestamp.valueOf(date.plusDays(1).atStartOfDay()));
+        }
+        long lots = Objects.requireNonNull(db.queryForObject("SELECT COUNT(*) FROM SYSTEM.DOUCHAGE_LOTS l" + lotWhere, Long.class, lotArgs.toArray()));
+        long complete = Objects.requireNonNull(db.queryForObject("SELECT COUNT(*) FROM SYSTEM.DOUCHAGE_LOTS l" + lotWhere + " AND NVL(l.STATUT,'EN_COURS')='TERMINE'", Long.class, lotArgs.toArray()));
+        long incomplete = Objects.requireNonNull(db.queryForObject("SELECT COUNT(*) FROM SYSTEM.DOUCHAGE_LOTS l" + lotWhere + " AND NVL(l.STATUT,'EN_COURS')='INCOMPLET'", Long.class, lotArgs.toArray()));
+        long current = Objects.requireNonNull(db.queryForObject("SELECT COUNT(*) FROM SYSTEM.DOUCHAGE_LOTS l" + lotWhere + " AND NVL(l.STATUT,'EN_COURS')='EN_COURS'", Long.class, lotArgs.toArray()));
+
+        String scanJoin = " FROM SYSTEM.DOUCHAGE_SCANS s JOIN SYSTEM.DOUCHAGE_LOTS l ON l.ID=s.LOT_ID WHERE 1=1";
+        List<Object> scanArgs = new ArrayList<>();
+        if (referenceId != null) { scanJoin += " AND s.REFERENCE_ID=?"; scanArgs.add(referenceId); }
+        if (date != null) {
+            scanJoin += " AND s.DATE_SCAN>=? AND s.DATE_SCAN<?";
+            scanArgs.add(Timestamp.valueOf(date.atStartOfDay()));
+            scanArgs.add(Timestamp.valueOf(date.plusDays(1).atStartOfDay()));
+        }
+        long scans = Objects.requireNonNull(db.queryForObject("SELECT COUNT(*)" + scanJoin, Long.class, scanArgs.toArray()));
+        long ok = Objects.requireNonNull(db.queryForObject("SELECT COUNT(*)" + scanJoin + " AND s.RESULTAT='OK'", Long.class, scanArgs.toArray()));
+        long nok = Objects.requireNonNull(db.queryForObject("SELECT COUNT(*)" + scanJoin + " AND s.RESULTAT='NOK'", Long.class, scanArgs.toArray()));
+        long melange = Objects.requireNonNull(db.queryForObject("SELECT COUNT(*)" + scanJoin + " AND s.RESULTAT='MELANGE'", Long.class, scanArgs.toArray()));
+
+        List<Object> pnArgs = new ArrayList<>(scanArgs);
+        String pnFilter = scanJoin;
+        List<ReportingPn> topPn = db.query("""
+                SELECT s.PN_GALIA,
+                       COUNT(DISTINCT s.LOT_ID) LOTS,
+                       SUM(CASE WHEN s.RESULTAT='OK' THEN 1 ELSE 0 END) OK_COUNT,
+                       SUM(CASE WHEN s.RESULTAT='NOK' THEN 1 ELSE 0 END) NOK_COUNT,
+                       SUM(CASE WHEN s.RESULTAT='MELANGE' THEN 1 ELSE 0 END) MELANGE_COUNT
+                """ + pnFilter + " GROUP BY s.PN_GALIA ORDER BY (SUM(CASE WHEN s.RESULTAT='MELANGE' THEN 1 ELSE 0 END) + SUM(CASE WHEN s.RESULTAT='NOK' THEN 1 ELSE 0 END)) DESC FETCH FIRST 10 ROWS ONLY",
+                (rs, row) -> new ReportingPn(rs.getString("PN_GALIA"), rs.getLong("LOTS"),
+                        rs.getLong("OK_COUNT"), rs.getLong("NOK_COUNT"), rs.getLong("MELANGE_COUNT")),
+                pnArgs.toArray());
+        return new ReportingSummary(lots, complete, incomplete, current, scans, ok, nok, melange, topPn);
     }
 
     public List<LotHistory> exportLots(Long referenceId, LocalDate date, String result) {
@@ -366,6 +440,7 @@ public class DouchageRepository {
                        l.NUMERO_CONTENANT,l.CREATED_AT,NVL(l.STATUT,'EN_COURS') AS STATUT,
                        (SELECT COUNT(*) FROM SYSTEM.DOUCHAGE_SCANS s WHERE s.LOT_ID=l.ID AND s.RESULTAT='OK') AS OK_COUNT,
                        (SELECT COUNT(*) FROM SYSTEM.DOUCHAGE_SCANS s WHERE s.LOT_ID=l.ID AND s.RESULTAT='NOK') AS NOK_COUNT,
+                       (SELECT COUNT(*) FROM SYSTEM.DOUCHAGE_SCANS s WHERE s.LOT_ID=l.ID AND s.RESULTAT='MELANGE') AS MELANGE_COUNT,
                        (SELECT MAX(s.DATE_SCAN) FROM SYSTEM.DOUCHAGE_SCANS s WHERE s.LOT_ID=l.ID) AS LAST_SCAN_AT
                 """;
         return db.query(select + filter + " ORDER BY l.ID DESC", LOT_HISTORY, args.toArray());

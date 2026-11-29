@@ -6,6 +6,7 @@ import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.apache.poi.ooxml.POIXMLException;
 import org.apache.poi.EncryptedDocumentException;
+import org.apache.poi.xslf.usermodel.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +15,8 @@ import java.nio.file.*;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.awt.Color;
+import java.awt.geom.Rectangle2D;
 
 @Service
 public class DouchageExcelService {
@@ -148,7 +151,7 @@ public class DouchageExcelService {
                            OutputStream output) throws IOException {
         List<LotHistory> rows = repo.exportLots(referenceId, date, result, status, search);
         try (SXSSFWorkbook workbook = new SXSSFWorkbook(100)) {
-            String[] headers = {"Lot", "PN GALIA", "Quantite Q", "Coiffes OK", "Coiffes NOK",
+            String[] headers = {"Lot", "PN GALIA", "Quantite Q", "Coiffes OK", "Coiffes NOK", "Melange",
                     "Avancement", "Etat", "Contenant S/M", "Projet", "Ligne", "Version",
                     "Operateur", "Date creation", "Dernier scan"};
             Sheet sheet = workbook.createSheet("Lots");
@@ -163,7 +166,7 @@ public class DouchageExcelService {
             for (LotHistory lot : rows) {
                 Row row = sheet.createRow(rowNumber++);
                 String[] values = {Long.toString(lot.id()), lot.pnGalia(), Integer.toString(lot.quantite()),
-                        Long.toString(lot.okCount()), Long.toString(lot.nokCount()),
+                        Long.toString(lot.okCount()), Long.toString(lot.nokCount()), Long.toString(lot.melangeCount()),
                         lot.avancement() + "/" + lot.quantite(),
                         "TERMINE".equals(lot.status()) ? "COMPLET" : "INCOMPLET".equals(lot.status()) ? "INCOMPLET" : "EN_COURS",
                         Objects.toString(lot.numeroContenant(), ""), lot.projet(), lot.ligne(), lot.version(),
@@ -172,6 +175,85 @@ public class DouchageExcelService {
                 for (int i = 0; i < values.length; i++) row.createCell(i).setCellValue(values[i]);
             }
             workbook.write(output);
+        }
+    }
+
+    public void exportPpt(ReportingSummary report, LocalDate date, OutputStream output) throws IOException {
+        try (XMLSlideShow ppt = new XMLSlideShow()) {
+            ppt.setPageSize(new java.awt.Dimension((int)(13 * 72), (int)(7.5 * 72)));
+            addPptTitle(ppt, "Rapport de douchage Audi",
+                    date == null ? "Toutes les dates" : "Date " + date.format(DateTimeFormatter.ofPattern("dd/MM/uuuu")));
+            addPptMetrics(ppt, report);
+            addPptTable(ppt, "Résultats des pièces",
+                    new String[]{"OK", "NOK", "MÉLANGE"},
+                    new String[]{Long.toString(report.okCount()), Long.toString(report.nokCount()), Long.toString(report.melangeCount())});
+            addPptTable(ppt, "PN avec anomalies",
+                    new String[]{"PN GALIA", "Lots", "NOK", "MÉLANGE"},
+                    report.topPn().stream().map(pn -> new String[]{pn.pnGalia(), Long.toString(pn.lots()),
+                            Long.toString(pn.nokCount()), Long.toString(pn.melangeCount())})
+                            .toArray(String[][]::new));
+            ppt.write(output);
+        }
+    }
+
+    private void addPptTitle(XMLSlideShow ppt, String title, String subtitle) {
+        XSLFSlide slide = ppt.createSlide();
+        XSLFTextShape shape = slide.createTextBox();
+        shape.setAnchor(new Rectangle2D.Double(55, 150, 830, 130));
+        shape.setText(title);
+        shape.getTextParagraphs().get(0).getTextRuns().get(0).setFontSize(30.0);
+        shape.getTextParagraphs().get(0).getTextRuns().get(0).setBold(true);
+        XSLFTextShape sub = slide.createTextBox();
+        sub.setAnchor(new Rectangle2D.Double(55, 290, 830, 60));
+        sub.setText(subtitle);
+        sub.getTextParagraphs().get(0).getTextRuns().get(0).setFontSize(16.0);
+    }
+
+    private void addPptMetrics(XMLSlideShow ppt, ReportingSummary report) {
+        XSLFSlide slide = ppt.createSlide();
+        XSLFTextShape title = slide.createTextBox();
+        title.setAnchor(new Rectangle2D.Double(55, 30, 830, 50));
+        title.setText("Synthese des lots");
+        title.getTextParagraphs().get(0).getTextRuns().get(0).setFontSize(24.0);
+        title.getTextParagraphs().get(0).getTextRuns().get(0).setBold(true);
+        String[][] metrics = {
+                {"Lots", Long.toString(report.lots())},
+                {"Complets", Long.toString(report.completeLots())},
+                {"Incomplets", Long.toString(report.incompleteLots())},
+                {"En cours", Long.toString(report.currentLots())},
+        };
+        int x = 55;
+        for (String[] metric : metrics) {
+            XSLFTextShape box = slide.createTextBox();
+            box.setAnchor(new Rectangle2D.Double(x, 180, 190, 130));
+            box.setText(metric[1] + "\n" + metric[0]);
+            box.setFillColor(new Color(239, 246, 255));
+            box.setLineColor(new Color(37, 99, 235));
+            box.getTextParagraphs().get(0).getTextRuns().get(0).setFontSize(24.0);
+            box.getTextParagraphs().get(0).getTextRuns().get(0).setBold(true);
+            x += 210;
+        }
+    }
+
+    private void addPptTable(XMLSlideShow ppt, String title, String[] headers, String[] values) {
+        addPptTable(ppt, title, headers, new String[][]{values});
+    }
+
+    private void addPptTable(XMLSlideShow ppt, String title, String[] headers, String[][] rows) {
+        XSLFSlide slide = ppt.createSlide();
+        XSLFTextShape heading = slide.createTextBox();
+        heading.setAnchor(new Rectangle2D.Double(55, 30, 830, 50));
+        heading.setText(title);
+        heading.getTextParagraphs().get(0).getTextRuns().get(0).setFontSize(24.0);
+        heading.getTextParagraphs().get(0).getTextRuns().get(0).setBold(true);
+        XSLFTextShape body = slide.createTextBox();
+        body.setAnchor(new Rectangle2D.Double(55, 100, 830, 380));
+        List<String> lines = new ArrayList<>();
+        lines.add(String.join(" | ", headers));
+        for (String[] row : rows) lines.add(String.join(" | ", row));
+        body.setText(String.join("\n", lines));
+        if (!body.getTextParagraphs().isEmpty() && !body.getTextParagraphs().get(0).getTextRuns().isEmpty()) {
+            body.getTextParagraphs().get(0).getTextRuns().get(0).setFontSize(16.0);
         }
     }
 }

@@ -193,11 +193,21 @@ public class DouchageService {
         }
         if (count >= lot.quantite()) throw new IllegalArgumentException("Lot termine. Demarrez le lot suivant.");
         String champ = raw.substring(0, Math.min(12, raw.length())).toUpperCase(Locale.ROOT);
-        String result = champ.equalsIgnoreCase(lot.champTravail()) ? "OK" : "NOK";
+        String result;
+        if (champ.equalsIgnoreCase(lot.champTravail())) {
+            result = "OK";
+        } else {
+            var otherReference = repo.byChamp(champ);
+            result = otherReference.isPresent() && otherReference.get().id() != lot.referenceId()
+                    ? "MELANGE" : "NOK";
+        }
         var pieceDate = DouchageRules.datePiece(raw);
         repo.insertScan(lot, raw, champ, result, LocalDateTime.now(DouchageRules.ZONE), pieceDate);
         if (result.equals("OK")) count++;
-        String message = result.equals("OK") ? "Piece conforme." : "NOK : reference de la piece incorrecte.";
+        String message = result.equals("OK") ? "Piece conforme."
+                : result.equals("MELANGE")
+                        ? "MÉLANGE : cette pièce appartient à une autre référence PN GALIA. Prière d’insérer le TAMPON."
+                        : "NOK : reference de la piece incorrecte.";
         if (pieceDate == null) message += " Date piece absente ou invalide.";
         if (count == lot.quantite()) message += " Lot termine.";
         return new ScanView(result, false, count, lot.quantite(), pieceDate, message,

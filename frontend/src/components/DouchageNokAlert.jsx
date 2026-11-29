@@ -6,7 +6,10 @@ export default function DouchageNokAlert({ alert, onAcknowledge }) {
   const message = useRef(null)
   const acknowledge = useRef(null)
   const duplicate = alert.kind === 'duplicate'
-  const title = duplicate ? 'DOUBLON — Pièce déjà lue' : 'NOK — Pièce non conforme'
+  const melange = alert.kind === 'melange'
+  const title = duplicate ? 'DOUBLON — Pièce déjà lue'
+    : melange ? 'MÉLANGE — Pièce d\'une autre référence'
+    : 'NOK — Pièce non conforme'
 
   useEffect(() => {
     const node = dialog.current
@@ -33,7 +36,9 @@ export default function DouchageNokAlert({ alert, onAcknowledge }) {
         </dl>
         {duplicate
           ? <p><strong>Cette pièce n'est pas comptée une seconde fois.</strong> Vérifiez le lot avant de continuer.</p>
-          : <p><strong>Cette pièce n'est pas comptée.</strong> Vérifiez sa référence avant de continuer.</p>}
+          : melange
+            ? <p><strong>Prière d'insérer le TAMPON.</strong> Cette pièce appartient à une autre référence PN GALIA et n'est pas comptée dans ce lot.</p>
+            : <p><strong>Cette pièce n'est pas comptée.</strong> Vérifiez sa référence avant de continuer.</p>}
         <p>Le douchage est bloqué jusqu'à confirmation de lecture.</p>
       </div>
       <footer><button ref={acknowledge} type="button" onClick={onAcknowledge}>OK, j'ai lu</button></footer>

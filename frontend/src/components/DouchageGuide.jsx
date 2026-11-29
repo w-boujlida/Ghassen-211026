@@ -85,6 +85,7 @@ export default function DouchageGuide({ onClose }) {
         <ul className="douchage-result-guide">
           <li><strong className="douchage-badge ok">OK</strong> Pièce conforme : le compteur avance.</li>
           <li><strong className="douchage-badge nok">NOK</strong> Mauvaise référence : vérifiez la pièce, elle n'est pas comptée.</li>
+          <li><strong className="douchage-badge melange">MÉLANGE</strong> Pièce appartenant à une autre référence connue : priere d'inserer le TAMPON.</li>
           <li><strong className="douchage-guide-duplicate">DOUBLON</strong> Déjà lu : ne pas compter une seconde fois.</li>
         </ul>
         <h3>3. Quand le compteur est complet</h3>

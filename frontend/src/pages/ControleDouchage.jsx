@@ -49,6 +49,7 @@ export default function ControleDouchage() {
   const [activeFilters, setActiveFilters] = useState({ referenceId: '', date: '', resultat: '', status: '', search: '', period: 'all' })
   const [history, setHistory] = useState({ scans: [], total: 0, page: 1, totalPages: 1 })
   const [lotHistory, setLotHistory] = useState({ lots: [], total: 0, page: 1, totalPages: 1 })
+  const [reporting, setReporting] = useState(null)
   const [historyView, setHistoryView] = useState('coiffe')
   const [lotIdFilter, setLotIdFilter] = useState('')
   const piece = useRef(null)
@@ -90,6 +91,17 @@ export default function ControleDouchage() {
     }
     return () => { alive = false }
   }, [tab, activeFilters, historyView, lotIdFilter])
+
+  useEffect(() => {
+    if (tab !== 'reporting') return
+    let alive = true
+    douchageApi.reporting({
+      referenceId: activeFilters.referenceId || undefined,
+      date: activeFilters.date || undefined,
+    }).then(data => { if (alive) setReporting(data) })
+      .catch(error => { if (alive) setError(errorMessage(error)) })
+    return () => { alive = false }
+  }, [tab, activeFilters.referenceId, activeFilters.date])
 
   useEffect(() => {
     if (tab !== 'admin') return
@@ -220,7 +232,7 @@ export default function ControleDouchage() {
       }
       setResult(response)
       setLot(previous => ({ ...previous, avancement: response.avancement }))
-      if (response.doublon || response.resultat === 'NOK') beep()
+      if (response.doublon || response.resultat === 'NOK' || response.resultat === 'MELANGE') beep()
       if (response.resumeLotId) {
         setResumeLotAlert({
           id: response.resumeLotId,
@@ -232,6 +244,8 @@ export default function ControleDouchage() {
         })
       } else if (response.doublon) {
         setNokAlert({ kind: 'duplicate', message: response.message, pnGalia: lot.pnGalia, scanBrut: scan })
+      } else if (response.resultat === 'MELANGE') {
+        setNokAlert({ kind: 'melange', message: response.message, pnGalia: lot.pnGalia, scanBrut: scan })
       } else if (response.resultat === 'NOK') {
         setNokAlert({ message: response.message, pnGalia: lot.pnGalia, scanBrut: scan })
       }
@@ -289,6 +303,21 @@ export default function ControleDouchage() {
     })
   }
 
+  async function exportPpt() {
+    await action(async () => {
+      const blob = await douchageApi.exportPpt({
+        referenceId: activeFilters.referenceId || undefined,
+        date: activeFilters.date || undefined,
+      })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'rapport-douchage.pptx'
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    })
+  }
+
   async function showValidation(lotId) {
     await action(async () => { setValidation(await douchageApi.validation(lotId)) })
   }
@@ -301,7 +330,7 @@ export default function ControleDouchage() {
       </div>
       <div className="content">
         <nav className="douchage-tabs" aria-label="Contrôle de douchage">
-          {[['scan', 'Douchage'], ['history', 'Historique'], ['admin', 'Références / Import']].map(([key, label]) => (
+          {[['scan', 'Douchage'], ['history', 'Historique'], ['reporting', 'Reporting'], ['admin', 'Références / Import']].map(([key, label]) => (
             <button key={key} className={`btn ${tab === key ? 'btn-primary' : 'btn-outline'}`}
               disabled={busy} aria-pressed={tab === key} onClick={() => { setTab(key); setError(''); setNotice('') }}>{label}</button>
           ))}
@@ -402,7 +431,7 @@ export default function ControleDouchage() {
               ) : (
                 <label>Résultat<select className="form-select" value={filters.resultat}
                   onChange={event => setFilters(previous => ({ ...previous, resultat: event.target.value }))}>
-                  <option value="">Tous les résultats</option><option>OK</option><option>NOK</option>
+                  <option value="">Tous les résultats</option><option>OK</option><option>NOK</option><option>MELANGE</option>
                 </select></label>
               )}
               <div className="douchage-filter-actions">
@@ -431,7 +460,7 @@ export default function ControleDouchage() {
                       <td><strong>#{row.id}</strong></td><td><span className="douchage-pn">{row.pnGalia}</span></td>
                       <td><span className="douchage-sm">{row.numeroContenant || 'Sans S/M'}</span></td>
                       <td><strong className="douchage-qty">Q{row.quantite}</strong></td>
-                      <td><span className="douchage-count-ok">{row.okCount} OK</span><span className="douchage-count-nok">{row.nokCount} NOK</span></td>
+                      <td><span className="douchage-count-ok">{row.okCount} OK</span><span className="douchage-count-nok">{row.nokCount} NOK</span><span className="douchage-count-melange">{row.melangeCount || 0} MÉLANGE</span></td>
                       <td><div className="douchage-row-progress"><strong>{row.avancement} / {row.quantite}</strong><progress max={row.quantite} value={row.avancement} /></div></td>
                       <td>{row.operateur}</td><td>{row.projet || '-'}<small>{row.ligne || 'Sans ligne'} · {row.version || 'Sans version'}</small></td>
                       <td>{displayDate(row.createdAt)}</td>
@@ -459,7 +488,7 @@ export default function ControleDouchage() {
                 <div className="douchage-history-results"><strong>{history.total}</strong> coiffe(s) / scan(s) trouvé(s)</div>
                 <div className="table-wrapper douchage-history-table"><table className="data-table">
                   <thead><tr><th>Lot</th><th>Contenant S/M</th><th>PN GALIA</th><th>Pièce / Scan brut</th><th>Résultat</th><th>Date du scan</th><th>Date pièce</th><th>Opérateur</th><th>Actions</th></tr></thead>
-                  <tbody>{history.scans.map(row => <tr key={row.id} className={row.resultat === 'NOK' ? 'is-nok' : ''}>
+                  <tbody>{history.scans.map(row => <tr key={row.id} className={row.resultat === 'NOK' ? 'is-nok' : row.resultat === 'MELANGE' ? 'is-melange' : ''}>
                     <td><strong>#{row.lotId}</strong></td><td><span className="douchage-sm">{row.numeroContenant || 'Sans S/M'}</span></td>
                     <td><span className="douchage-pn">{row.pnGalia}</span></td><td><code className="douchage-scan-code">{row.scanBrut}</code></td>
                     <td><span className={`douchage-badge ${row.resultat.toLowerCase()}`}>{row.resultat}</span></td>
@@ -476,6 +505,70 @@ export default function ControleDouchage() {
                   })))} />
               </>
             )}
+          </section>
+        )}
+        {tab === 'reporting' && (
+          <section className="card douchage-panel douchage-reporting-panel">
+            <div className="douchage-history-heading">
+              <div><h3>Reporting de douchage</h3><p>Rapport détaillé des lots, pièces OK, NOK et MÉLANGE.</p></div>
+              <button type="button" className="btn btn-primary" disabled={busy} onClick={exportPpt}>Télécharger le rapport PPT</button>
+            </div>
+            <form className="douchage-filters douchage-reporting-filters" onSubmit={event => { event.preventDefault(); setActiveFilters({ ...filters }) }}>
+              <label>Référence<select className="form-select" value={filters.referenceId}
+                onChange={event => setFilters(previous => ({ ...previous, referenceId: event.target.value }))}>
+                <option value="">Toutes les références</option>
+                {references.map(ref => <option key={ref.id} value={ref.id}>{ref.pnGalia}{ref.active ? '' : ' (archivée)'}</option>)}
+              </select></label>
+              <label>Date du rapport<input type="date" className="form-input" value={filters.date}
+                onChange={event => setFilters(previous => ({ ...previous, date: event.target.value }))} /></label>
+              <div className="douchage-filter-actions">
+                <button type="submit" className="btn btn-primary" disabled={busy}>Générer</button>
+                <button type="button" className="btn btn-outline" disabled={busy} onClick={() => {
+                  const cleared = { ...filters, referenceId: '', date: '', period: 'all' }
+                  setFilters(cleared); setActiveFilters(cleared)
+                }}>Toutes les données</button>
+              </div>
+            </form>
+            {reporting ? (
+              <>
+                <div className="douchage-history-kpis douchage-reporting-kpis">
+                  <article><span>Lots</span><strong>{reporting.lots}</strong></article>
+                  <article className="complete"><span>Complets</span><strong>{reporting.completeLots}</strong></article>
+                  <article className="incomplete"><span>Incomplets</span><strong>{reporting.incompleteLots}</strong></article>
+                  <article className="ok"><span>En cours</span><strong>{reporting.currentLots}</strong></article>
+                </div>
+                <div className="douchage-reporting-grid">
+                  <article className="douchage-reporting-card">
+                    <h4>Résultat des pièces</h4>
+                    <div className="douchage-reporting-results">
+                      <div className="ok"><span>OK</span><strong>{reporting.okCount}</strong></div>
+                      <div className="nok"><span>NOK</span><strong>{reporting.nokCount}</strong></div>
+                      <div className="melange"><span>MÉLANGE</span><strong>{reporting.melangeCount}</strong></div>
+                    </div>
+                  </article>
+                  <article className="douchage-reporting-card">
+                    <h4>Scans contrôlés</h4>
+                    <strong className="douchage-reporting-total">{reporting.scans}</strong>
+                    <p>Pièces enregistrées avec le résultat OK, NOK ou MÉLANGE.</p>
+                  </article>
+                </div>
+                <div className="douchage-reporting-card douchage-reporting-top">
+                  <h4>PN GALIA avec le plus d’anomalies</h4>
+                  <div className="table-wrapper douchage-history-table">
+                    <table className="data-table">
+                      <thead><tr><th>PN GALIA</th><th>Lots</th><th>OK</th><th>NOK</th><th>MÉLANGE</th></tr></thead>
+                      <tbody>{reporting.topPn?.map(row => <tr key={row.pnGalia}>
+                        <td><span className="douchage-pn">{row.pnGalia}</span></td><td>{row.lots}</td>
+                        <td><span className="douchage-count-ok">{row.okCount}</span></td>
+                        <td><span className="douchage-count-nok">{row.nokCount}</span></td>
+                        <td><span className="douchage-count-melange">{row.melangeCount}</span></td>
+                      </tr>)}
+                      {!reporting.topPn?.length && <tr><td colSpan={5}>Aucune anomalie pour ces filtres.</td></tr>}</tbody>
+                    </table>
+                  </div>
+                </div>
+              </>
+            ) : <p role="status">Chargement du reporting…</p>}
           </section>
         )}
         {tab === 'admin' && (

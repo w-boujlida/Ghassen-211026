@@ -17,6 +17,10 @@ export const douchageApi = {
   scan: (lotId, scanBrut) => http.post('/douchage/scans', { lotId, scanBrut }).then(unwrap),
   history: params => http.get('/douchage/historique', { params }).then(unwrap),
   lotHistory: params => http.get('/douchage/historique/lots', { params }).then(unwrap),
+  reporting: params => http.get('/douchage/reporting', { params }).then(unwrap),
+  exportPpt: params => http.get('/douchage/reporting/export.pptx', {
+    params, responseType: 'blob', timeout: 120000,
+  }).then(response => response.data),
   files: () => http.get('/douchage/files').then(unwrap),
   importExcel: (file, filename) => {
     const body = new FormData()

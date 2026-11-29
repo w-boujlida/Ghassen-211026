@@ -125,6 +125,21 @@ public class DouchageController {
         excel.exportLots(referenceId, date, resultat, status, search, response.getOutputStream());
     }
 
+    @GetMapping("/reporting")
+    public ApiResponse<ReportingSummary> reporting(@RequestParam(required = false) Long referenceId,
+                                                    @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        return ApiResponse.ok(repo.reporting(referenceId, date));
+    }
+
+    @GetMapping("/reporting/export.pptx")
+    public void exportPpt(@RequestParam(required = false) Long referenceId,
+                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+                          HttpServletResponse response) throws IOException {
+        response.setContentType("application/vnd.openxmlformats-officedocument.presentationml.presentation");
+        response.setHeader("Content-Disposition", "attachment; filename=\"rapport-douchage.pptx\"");
+        excel.exportPpt(repo.reporting(referenceId, date), date, response.getOutputStream());
+    }
+
     @GetMapping("/files")
     public ApiResponse<List<String>> files() throws IOException { return ApiResponse.ok(excel.files()); }
 

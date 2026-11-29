@@ -80,7 +80,7 @@ class DouchageExcelTest {
         var repo = mock(DouchageRepository.class);
         var service = mock(DouchageService.class);
         var excel = new DouchageExcelService(repo, service, ".");
-        var lot = new LotHistory(12, 1, "P112584523R02", 22, 20, 2, 20,
+        var lot = new LotHistory(12, 1, "P112584523R02", 22, 20, 2, 1, 20,
                 "operator", "AUDI", "S35", "R02", "S260144248",
                 java.time.LocalDateTime.of(2026, 11, 29, 10, 0),
                 java.time.LocalDateTime.of(2026, 11, 29, 11, 0), false, "INCOMPLET");
@@ -93,7 +93,8 @@ class DouchageExcelTest {
                 assertEquals("22", sheet.getRow(1).getCell(2).getStringCellValue());
                 assertEquals("20", sheet.getRow(1).getCell(3).getStringCellValue());
                 assertEquals("2", sheet.getRow(1).getCell(4).getStringCellValue());
-                assertEquals("S260144248", sheet.getRow(1).getCell(7).getStringCellValue());
+                assertEquals("1", sheet.getRow(1).getCell(5).getStringCellValue());
+                assertEquals("S260144248", sheet.getRow(1).getCell(8).getStringCellValue());
             }
         }
     }

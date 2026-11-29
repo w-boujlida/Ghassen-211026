@@ -222,6 +222,25 @@ class DouchageServiceTest {
     }
 
     @Test
+    void classifiesKnownOtherReferenceAsMelangeAndRequestsStamp() {
+        var repo = mock(DouchageRepository.class);
+        var service = new DouchageService(repo);
+        var lot = new Lot(12, 1, "P112584523R02", "112584523R02", 60,
+                "operator", "AUDI", "S35", "R02", "S260144248");
+        var other = new Reference(2, "P112584524R02", "112584524R02", 60, true);
+        when(repo.lot(12)).thenReturn(lot);
+        when(repo.reference(1, true)).thenReturn(new Reference(1, lot.pnGalia(), lot.champTravail(), 60, true));
+        when(repo.progress(12)).thenReturn(10L);
+        when(repo.status(12)).thenReturn("EN_COURS");
+        when(repo.byChamp("112584524R02")).thenReturn(Optional.of(other));
+        var result = service.scan(new ScanRequest(12, "112584524R0201S040910210726"), "operator");
+        assertEquals("MELANGE", result.resultat());
+        assertFalse(result.doublon());
+        assertTrue(result.message().contains("TAMPON"));
+        verify(repo).insertScan(eq(lot), anyString(), eq("112584524R02"), eq("MELANGE"), any(), any());
+    }
+
+    @Test
     void marksIncompleteAndResumesOnlyTheOwnedLot() {
         var repo = mock(DouchageRepository.class);
         var service = new DouchageService(repo);
