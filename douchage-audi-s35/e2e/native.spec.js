@@ -524,7 +524,7 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
         await expect(page.locator('.douchage-printer-card')).toHaveCount(3);
         await expect(page.getByRole('cell', { name: 'Kyocera 1060 - 1', exact: true })).toHaveCount(0);
         await expect(page.getByText('Kyocera 1060 - 1', { exact: true })).toBeVisible();
-        await expect(page.getByText('Zebra ZD 421', { exact: true })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Zebra ZD 421', exact: true })).toBeVisible();
         await page.getByRole('button', { name: "Tester l'imprimante", exact: true }).first().click();
         await page.getByRole('button', { name: 'Douchage', exact: true }).click();
         await page.getByRole('button', { name: 'Mettre ce lot incomplet', exact: true }).click();
