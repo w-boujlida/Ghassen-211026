@@ -156,6 +156,9 @@ public class DouchageRepository {
     public PrinterConfig savePrinter(PrinterRequest request) {
         Set<String> codes = Set.of("KYOCERA_1060_1", "KYOCERA_1060_2", "ZEBRA_ZD421");
         if (!codes.contains(request.code())) throw new IllegalArgumentException("Imprimante inconnue.");
+        if (request.defaultPrinter() && !request.enabled()) {
+            throw new IllegalArgumentException("Une imprimante désactivée ne peut pas être utilisée par défaut.");
+        }
         String model = request.code().startsWith("ZEBRA") ? "ZEBRA_ZD421" : "KYOCERA_1060";
         if (request.defaultPrinter()) {
             db.update("UPDATE SYSTEM.DOUCHAGE_PRINTERS SET DEFAULT_PRINTER=0");
