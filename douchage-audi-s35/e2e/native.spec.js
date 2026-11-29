@@ -480,7 +480,7 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
         await expect(page.getByRole('columnheader', { name: 'OK / NOK', exact: true })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Voir les coiffes', exact: true })).toBeVisible();
         await page.getByRole('button', { name: 'Voir les coiffes', exact: true }).click();
-        await expect(page.locator('.douchage-lot-filter')).toContainText('Filtre lot');
+        await expect(page.locator('.douchage-lot-filter')).toContainText('Filtre actif : Lot');
         await expect(page.getByRole('columnheader', { name: 'Contenant S/M', exact: true })).toBeVisible();
         await expect(page.locator('tbody tr')).toHaveCount(4);
         await expect(page.getByRole('cell', { name: containingCode, exact: true })).toHaveCount(4);
