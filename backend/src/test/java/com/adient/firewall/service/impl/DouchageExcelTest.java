@@ -83,8 +83,8 @@ class DouchageExcelTest {
         var lot = new LotHistory(12, 1, "P112584523R02", 22, 20, 2, 20,
                 "operator", "AUDI", "S35", "R02", "S260144248",
                 java.time.LocalDateTime.of(2026, 11, 29, 10, 0),
-                java.time.LocalDateTime.of(2026, 11, 29, 11, 0), false);
-        when(repo.exportLots(1L, null, null)).thenReturn(java.util.List.of(lot));
+                java.time.LocalDateTime.of(2026, 11, 29, 11, 0), false, "INCOMPLET");
+        when(repo.exportLots(1L, null, null, null, null)).thenReturn(java.util.List.of(lot));
         try (ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             excel.exportLots(1L, null, null, output);
             try (Workbook workbook = new XSSFWorkbook(new ByteArrayInputStream(output.toByteArray()))) {

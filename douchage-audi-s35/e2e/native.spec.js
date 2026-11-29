@@ -354,7 +354,8 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
                     quantite: activeLot.quantite, okCount: count, nokCount: 3, avancement: count,
                     operateur: 'TEST', projet: 'AUDI', ligne: 'TEST', version: 'TEST',
                     numeroContenant: activeLot.numeroContenant, createdAt: '2026-11-28T12:00:00',
-                    lastScanAt: '2026-11-28T12:01:00', complete: count >= activeLot.quantite
+                    lastScanAt: '2026-11-28T12:01:00', complete: count >= activeLot.quantite,
+                    status: count >= activeLot.quantite ? 'TERMINE' : 'EN_COURS'
                 }], total: 1, page: 1, totalPages: 1 };
             } else if (/^\/api\/douchage\/lots\/\d+\/validation$/.test(pathname)) {
                 const lotId = Number(pathname.split('/')[4]);
@@ -469,6 +470,12 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
         await expect(page.locator('.douchage-counter')).toHaveText('1 / 2');
         await page.getByRole('button', { name: 'Historique', exact: true }).click();
         await page.getByRole('button', { name: 'Par lot P / Q / S/M', exact: true }).click();
+        await expect(page.getByRole('heading', { name: 'Historique de douchage', exact: true })).toBeVisible();
+        await expect(page.locator('.douchage-history-kpis')).toContainText('Pièces OK');
+        await expect(page.getByRole('textbox', { name: 'Recherche', exact: true })).toBeVisible();
+        await page.getByRole('textbox', { name: 'Recherche', exact: true }).fill(containingCode);
+        await page.getByRole('button', { name: 'Rechercher', exact: true }).click();
+        await expect(page.locator('.douchage-history-results')).toContainText('lot');
         await expect(page.getByRole('columnheader', { name: 'Quantité Q', exact: true })).toBeVisible();
         await expect(page.getByRole('columnheader', { name: 'Coiffes OK', exact: true })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Voir les coiffes', exact: true })).toBeVisible();

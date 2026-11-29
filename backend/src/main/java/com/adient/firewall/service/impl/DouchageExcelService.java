@@ -98,8 +98,13 @@ public class DouchageExcelService {
     }
 
     public void export(Long referenceId, LocalDate date, String result, Long lotId, OutputStream output) throws IOException {
+        export(referenceId, date, result, lotId, null, output);
+    }
+
+    public void export(Long referenceId, LocalDate date, String result, Long lotId, String search,
+                       OutputStream output) throws IOException {
         // Validate filters before writing any workbook bytes.
-        List<Scan> rows = repo.exportPage(referenceId, date, result, lotId, 0);
+        List<Scan> rows = repo.exportPage(referenceId, date, result, lotId, search, 0);
         try (SXSSFWorkbook workbook = new SXSSFWorkbook(100)) {
             String[] headers = {"ID", "PN GALIA", "Lot", "Scan brut", "Champ de travail", "Resultat",
                     "Date scan (Africa/Tunis)", "Date piece", "Operateur", "Contenant S/M"};
@@ -125,7 +130,7 @@ public class DouchageExcelService {
                     for (int i = 0; i < values.length; i++) row.createCell(i).setCellValue(values[i]);
                     after = scan.id();
                 }
-                rows = repo.exportPage(referenceId, date, result, lotId, after);
+                rows = repo.exportPage(referenceId, date, result, lotId, search, after);
             }
             workbook.write(output);
         }
@@ -136,7 +141,12 @@ public class DouchageExcelService {
     }
 
     public void exportLots(Long referenceId, LocalDate date, String result, OutputStream output) throws IOException {
-        List<LotHistory> rows = repo.exportLots(referenceId, date, result);
+        exportLots(referenceId, date, result, null, null, output);
+    }
+
+    public void exportLots(Long referenceId, LocalDate date, String result, String status, String search,
+                           OutputStream output) throws IOException {
+        List<LotHistory> rows = repo.exportLots(referenceId, date, result, status, search);
         try (SXSSFWorkbook workbook = new SXSSFWorkbook(100)) {
             String[] headers = {"Lot", "PN GALIA", "Quantite Q", "Coiffes OK", "Coiffes NOK",
                     "Avancement", "Etat", "Contenant S/M", "Projet", "Ligne", "Version",
@@ -154,7 +164,8 @@ public class DouchageExcelService {
                 Row row = sheet.createRow(rowNumber++);
                 String[] values = {Long.toString(lot.id()), lot.pnGalia(), Integer.toString(lot.quantite()),
                         Long.toString(lot.okCount()), Long.toString(lot.nokCount()),
-                        lot.avancement() + "/" + lot.quantite(), lot.complete() ? "COMPLET" : "INCOMPLET",
+                        lot.avancement() + "/" + lot.quantite(),
+                        "TERMINE".equals(lot.status()) ? "COMPLET" : "INCOMPLET".equals(lot.status()) ? "INCOMPLET" : "EN_COURS",
                         Objects.toString(lot.numeroContenant(), ""), lot.projet(), lot.ligne(), lot.version(),
                         lot.operateur(), lot.createdAt() == null ? "" : lot.createdAt().format(dateTime),
                         lot.lastScanAt() == null ? "" : lot.lastScanAt().format(dateTime)};
