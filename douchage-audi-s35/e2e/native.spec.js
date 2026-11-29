@@ -521,13 +521,13 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
         await containerInput.press('Enter');
         await expect(page.getByRole('alert')).toContainText('deja termine');
         await expect(begin).toBeDisabled();
-        expect(lotRequests).toHaveLength(2);
+        expect(lotRequests).toHaveLength(3);
         await containerInput.fill(nextCode);
         await containerInput.press('Enter');
         await begin.click();
         await expect(page.locator('.douchage-counter')).toHaveText('0 / 1');
-        expect(lotRequests[2].repriseLotId).toBeNull();
-        expect(lotRequests[2].numeroContenant).toBe(nextCode);
+        expect(lotRequests[3].repriseLotId).toBeNull();
+        expect(lotRequests[3].numeroContenant).toBe(nextCode);
         await scanner.fill(pn.slice(1) + '02S040910210726');
         const label = page.getByRole('dialog', { name: 'Carton complet — Étiquette de validation', exact: true });
         await expect(label).toBeVisible();
