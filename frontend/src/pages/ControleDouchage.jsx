@@ -373,8 +373,8 @@ export default function ControleDouchage() {
             </div>
             <div className="douchage-history-toolbar">
               <div className="douchage-history-view" role="group" aria-label="Mode d'affichage de l'historique">
-                <button type="button" className={historyView === 'lot' ? 'active' : ''} aria-pressed={historyView === 'lot'} onClick={() => setHistoryView('lot')}>📦 Par lot P / Q / S/M</button>
-                <button type="button" className={historyView === 'coiffe' ? 'active' : ''} aria-pressed={historyView === 'coiffe'} onClick={() => setHistoryView('coiffe')}>🧵 Par coiffe / pièce</button>
+                <button type="button" aria-label="Par lot P / Q / S/M" className={historyView === 'lot' ? 'active' : ''} aria-pressed={historyView === 'lot'} onClick={() => setHistoryView('lot')}>📦 Par lot P / Q / S/M</button>
+                <button type="button" aria-label="Par coiffe / pièce" className={historyView === 'coiffe' ? 'active' : ''} aria-pressed={historyView === 'coiffe'} onClick={() => setHistoryView('coiffe')}>🧵 Par coiffe / pièce</button>
               </div>
               <div className="douchage-period-shortcuts" aria-label="Période rapide">
                 <button type="button" className={filters.period === 'all' ? 'active' : ''} onClick={() => setFilters(previous => ({ ...previous, period: 'all', date: '' }))}>Toutes dates</button>
