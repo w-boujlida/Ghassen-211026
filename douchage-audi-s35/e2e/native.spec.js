@@ -494,6 +494,8 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
         await resumeChoice.getByRole('button', { name: 'Continuer le lot sélectionné', exact: true }).click();
         await expect(page.locator('#douchage-lot-quantity')).toHaveValue('2');
         await expect(page.locator('#douchage-container-code')).toHaveValue(containingCode);
+        await page.locator('#douchage-container-code').press('Enter');
+        await expect(page.getByRole('button', { name: 'Valider et commencer le scan', exact: true })).toBeEnabled();
         await page.getByRole('button', { name: 'Valider et commencer le scan', exact: true }).click();
         await expect(page.locator('.douchage-counter')).toHaveText('1 / 2');
         await page.getByRole('button', { name: 'Changer / reprendre le lot', exact: true }).click();
