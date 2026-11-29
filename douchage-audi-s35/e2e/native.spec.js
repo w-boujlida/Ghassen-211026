@@ -502,8 +502,8 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
         await page.getByRole('button', { name: 'Voir les coiffes', exact: true }).click();
         await expect(page.locator('.douchage-lot-filter')).toContainText('Filtre actif : Lot');
         await expect(page.getByRole('columnheader', { name: 'Contenant S/M', exact: true })).toBeVisible();
-        await expect(page.locator('tbody tr')).toHaveCount(4);
-        await expect(page.getByRole('cell', { name: containingCode, exact: true })).toHaveCount(4);
+        await expect(page.locator('tbody tr')).toHaveCount(5);
+        await expect(page.getByRole('cell', { name: containingCode, exact: true })).toHaveCount(5);
         await page.getByRole('button', { name: 'Reporting', exact: true }).click();
         await expect(page.getByRole('heading', { name: 'Reporting de douchage', exact: true })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Télécharger le rapport PPT', exact: true })).toBeVisible();
