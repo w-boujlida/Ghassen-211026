@@ -484,7 +484,7 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
         await expect(incompleteAlert).toContainText('1 pièces OK sur 2 attendues');
         await incompleteAlert.getByRole('button', { name: "OK, j'ai lu — mettre incomplet", exact: true }).click();
         await expect(incompleteAlert).not.toBeVisible();
-        await expect(page.getByRole('status')).toContainText('mis en incomplet');
+        await expect(page.locator('.douchage-notice')).toContainText('mis en incomplet');
         await page.getByRole('button', { name: 'Préparer le lot', exact: true }).click();
         await page.locator('#douchage-reference-code').fill(pn);
         await page.locator('#douchage-reference-code').press('Enter');
