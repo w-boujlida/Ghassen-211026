@@ -107,7 +107,7 @@ public class DouchageRepository {
     private void ensureMelangeResult() {
         db.execute("ALTER TABLE SYSTEM.DOUCHAGE_SCANS MODIFY (RESULTAT VARCHAR2(7 CHAR))");
         List<Map<String, Object>> checks = db.queryForList("""
-                SELECT CONSTRAINT_NAME, SEARCH_CONDITION_V6 AS SEARCH_CONDITION
+                SELECT CONSTRAINT_NAME, SEARCH_CONDITION
                 FROM ALL_CONSTRAINTS
                 WHERE OWNER='SYSTEM' AND TABLE_NAME='DOUCHAGE_SCANS'
                   AND CONSTRAINT_TYPE='C'
