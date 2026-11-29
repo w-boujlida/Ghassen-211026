@@ -5,6 +5,7 @@ import com.adient.firewall.dto.DouchageDto.*;
 import com.adient.firewall.repository.DouchageRepository;
 import com.adient.firewall.service.impl.DouchageService;
 import com.adient.firewall.service.impl.DouchageExcelService;
+import com.adient.firewall.service.impl.DouchagePrintService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,7 @@ public class DouchageController {
     private final DouchageRepository repo;
     private final DouchageService service;
     private final DouchageExcelService excel;
+    private final DouchagePrintService printService;
 
     @GetMapping("/references")
     public ApiResponse<List<Reference>> references(@RequestParam(defaultValue = "false") boolean archived) {
@@ -138,6 +140,30 @@ public class DouchageController {
         response.setContentType("application/vnd.openxmlformats-officedocument.presentationml.presentation");
         response.setHeader("Content-Disposition", "attachment; filename=\"rapport-douchage.pptx\"");
         excel.exportPpt(repo.reporting(referenceId, date), date, response.getOutputStream());
+    }
+
+    @GetMapping("/printers")
+    public ApiResponse<List<PrinterConfig>> printers() {
+        return ApiResponse.ok(repo.printers());
+    }
+
+    @PutMapping("/printers/{code}")
+    public ApiResponse<PrinterConfig> savePrinter(@PathVariable String code,
+                                                   @Valid @RequestBody PrinterRequest request) {
+        if (!code.equalsIgnoreCase(request.code())) throw new IllegalArgumentException("Code imprimante incohérent.");
+        return ApiResponse.ok(repo.savePrinter(request));
+    }
+
+    @PostMapping("/printers/{id}/test")
+    public ApiResponse<PrinterTestResult> testPrinter(@PathVariable long id) {
+        return ApiResponse.ok(printService.testPrinter(id));
+    }
+
+    @PostMapping("/lots/{id}/print")
+    public ApiResponse<PrinterLotResult> printLot(@PathVariable long id,
+                                                   @RequestParam(required = false) Long printerId,
+                                                   Authentication authentication) {
+        return ApiResponse.ok(printService.printLot(id, printerId, authentication.getName()));
     }
 
     @GetMapping("/files")

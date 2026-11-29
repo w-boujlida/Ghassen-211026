@@ -27,6 +27,10 @@ public class DouchageRepository {
             rs.getString("RESULTAT"), rs.getTimestamp("DATE_SCAN").toLocalDateTime(),
             rs.getDate("DATE_PIECE") == null ? null : rs.getDate("DATE_PIECE").toLocalDate(), rs.getString("OPERATEUR"),
             rs.getString("NUMERO_CONTENANT"));
+    private static final RowMapper<PrinterConfig> PRINTER = (rs, row) -> new PrinterConfig(
+            rs.getLong("ID"), rs.getString("CODE"), rs.getString("NAME"), rs.getString("MODEL"),
+            rs.getString("IP_ADDRESS"), rs.getInt("PORT"), rs.getInt("ENABLED") == 1,
+            rs.getInt("DEFAULT_PRINTER") == 1);
 
     @PostConstruct
     public void init() {
@@ -83,6 +87,21 @@ public class DouchageRepository {
                 )
                 """);
         ensureMelangeResult();
+        ensure("DOUCHAGE_PRINTERS", """
+                CREATE TABLE SYSTEM.DOUCHAGE_PRINTERS (
+                    ID NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                    CODE VARCHAR2(40 CHAR) NOT NULL UNIQUE,
+                    NAME VARCHAR2(100 CHAR) NOT NULL,
+                    MODEL VARCHAR2(40 CHAR) NOT NULL,
+                    IP_ADDRESS VARCHAR2(15 CHAR),
+                    PORT NUMBER(5) DEFAULT 9100 NOT NULL,
+                    ENABLED NUMBER(1) DEFAULT 0 NOT NULL CHECK (ENABLED IN (0,1)),
+                    DEFAULT_PRINTER NUMBER(1) DEFAULT 0 NOT NULL CHECK (DEFAULT_PRINTER IN (0,1))
+                )
+                """);
+        seedPrinter("KYOCERA_1060_1", "Kyocera 1060 - 1", "KYOCERA_1060");
+        seedPrinter("KYOCERA_1060_2", "Kyocera 1060 - 2", "KYOCERA_1060");
+        seedPrinter("ZEBRA_ZD421", "Zebra ZD 421", "ZEBRA_ZD421");
         index("IDX_DOUCHAGE_HISTORY", "SYSTEM.DOUCHAGE_SCANS(REFERENCE_ID, DATE_SCAN)", false);
         index("IDX_DOUCHAGE_LOT", "SYSTEM.DOUCHAGE_SCANS(LOT_ID, RESULTAT)", false);
         index("IDX_DOUCHAGE_OPERATOR", "SYSTEM.DOUCHAGE_LOTS(REFERENCE_ID, OPERATEUR, ID)", false);
@@ -102,6 +121,52 @@ public class DouchageRepository {
         Integer count = db.queryForObject("SELECT COUNT(*) FROM ALL_INDEXES WHERE OWNER='SYSTEM' AND INDEX_NAME=?", Integer.class, name);
         if (count == null) throw new IllegalStateException("Impossible de verifier les index douchage.");
         if (count == 0) db.execute("CREATE " + (unique ? "UNIQUE " : "") + "INDEX SYSTEM." + name + " ON " + target);
+    }
+
+    private void seedPrinter(String code, String name, String model) {
+        db.update("""
+                MERGE INTO SYSTEM.DOUCHAGE_PRINTERS p
+                USING (SELECT ? CODE, ? NAME, ? MODEL FROM DUAL) s
+                ON (p.CODE=s.CODE)
+                WHEN NOT MATCHED THEN INSERT (CODE,NAME,MODEL,PORT,ENABLED,DEFAULT_PRINTER)
+                VALUES (s.CODE,s.NAME,s.MODEL,9100,0,0)
+                """, code, name, model);
+    }
+
+    public List<PrinterConfig> printers() {
+        return db.query("SELECT * FROM SYSTEM.DOUCHAGE_PRINTERS ORDER BY ID", PRINTER);
+    }
+
+    public PrinterConfig printer(long id) {
+        return db.queryForObject("SELECT * FROM SYSTEM.DOUCHAGE_PRINTERS WHERE ID=?", PRINTER, id);
+    }
+
+    public PrinterConfig printerByCode(String code) {
+        return db.queryForObject("SELECT * FROM SYSTEM.DOUCHAGE_PRINTERS WHERE CODE=?", PRINTER, code);
+    }
+
+    public PrinterConfig defaultPrinter() {
+        return db.query("SELECT * FROM SYSTEM.DOUCHAGE_PRINTERS WHERE ENABLED=1 AND DEFAULT_PRINTER=1 ORDER BY ID",
+                PRINTER).stream().findFirst()
+                .or(() -> db.query("SELECT * FROM SYSTEM.DOUCHAGE_PRINTERS WHERE ENABLED=1 AND IP_ADDRESS IS NOT NULL ORDER BY ID",
+                        PRINTER).stream().findFirst())
+                .orElseThrow(() -> new IllegalArgumentException("Aucune imprimante réseau active n'est configuree."));
+    }
+
+    public PrinterConfig savePrinter(PrinterRequest request) {
+        Set<String> codes = Set.of("KYOCERA_1060_1", "KYOCERA_1060_2", "ZEBRA_ZD421");
+        if (!codes.contains(request.code())) throw new IllegalArgumentException("Imprimante inconnue.");
+        String model = request.code().startsWith("ZEBRA") ? "ZEBRA_ZD421" : "KYOCERA_1060";
+        if (request.defaultPrinter()) {
+            db.update("UPDATE SYSTEM.DOUCHAGE_PRINTERS SET DEFAULT_PRINTER=0");
+        }
+        db.update("""
+                UPDATE SYSTEM.DOUCHAGE_PRINTERS
+                SET NAME=?,MODEL=?,IP_ADDRESS=?,PORT=9100,ENABLED=?,DEFAULT_PRINTER=?
+                WHERE CODE=?
+                """, request.name(), model, request.ipAddress().trim(), request.enabled() ? 1 : 0,
+                request.defaultPrinter() ? 1 : 0, request.code());
+        return printerByCode(request.code());
     }
 
     private void ensureMelangeResult() {

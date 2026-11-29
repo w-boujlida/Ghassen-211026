@@ -34,4 +34,10 @@ export const douchageApi = {
   exportLotExcel: params => http.get('/douchage/historique/lots/export', {
     params, responseType: 'blob', timeout: 120000,
   }).then(response => response.data),
+  printers: () => http.get('/douchage/printers').then(unwrap),
+  savePrinter: printer => http.put(`/douchage/printers/${encodeURIComponent(printer.code)}`, printer).then(unwrap),
+  testPrinter: printerId => http.post(`/douchage/printers/${printerId}/test`).then(unwrap),
+  printLot: (lotId, printerId) => http.post(`/douchage/lots/${lotId}/print`, null, {
+    params: printerId ? { printerId } : undefined,
+  }).then(unwrap),
 }

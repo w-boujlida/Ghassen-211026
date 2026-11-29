@@ -50,6 +50,7 @@ export default function ControleDouchage() {
   const [history, setHistory] = useState({ scans: [], total: 0, page: 1, totalPages: 1 })
   const [lotHistory, setLotHistory] = useState({ lots: [], total: 0, page: 1, totalPages: 1 })
   const [reporting, setReporting] = useState(null)
+  const [printers, setPrinters] = useState([])
   const [historyView, setHistoryView] = useState('coiffe')
   const [lotIdFilter, setLotIdFilter] = useState('')
   const piece = useRef(null)
@@ -102,6 +103,15 @@ export default function ControleDouchage() {
       .catch(error => { if (alive) setError(errorMessage(error)) })
     return () => { alive = false }
   }, [tab, activeFilters.referenceId, activeFilters.date])
+
+  useEffect(() => {
+    if (tab !== 'printing') return
+    let alive = true
+    douchageApi.printers()
+      .then(rows => { if (alive) setPrinters(rows) })
+      .catch(error => { if (alive) setError(errorMessage(error)) })
+    return () => { alive = false }
+  }, [tab])
 
   useEffect(() => {
     if (tab !== 'admin') return
@@ -322,6 +332,28 @@ export default function ControleDouchage() {
     await action(async () => { setValidation(await douchageApi.validation(lotId)) })
   }
 
+  async function savePrinter(printer) {
+    await action(async () => {
+      const saved = await douchageApi.savePrinter(printer)
+      setPrinters(previous => previous.map(row => row.code === saved.code ? saved : row))
+      setNotice(`${saved.name} enregistré${saved.ipAddress ? ' sur ' + saved.ipAddress : ' : IP à saisir'}.`)
+    })
+  }
+
+  async function testPrinter(printerId) {
+    await action(async () => {
+      const result = await douchageApi.testPrinter(printerId)
+      setNotice(result.message)
+    })
+  }
+
+  async function directPrintLot(lotId) {
+    await action(async () => {
+      const result = await douchageApi.printLot(lotId)
+      setNotice(result.message)
+    })
+  }
+
   return (
     <div className="douchage-module">
       <div className="header">
@@ -330,7 +362,7 @@ export default function ControleDouchage() {
       </div>
       <div className="content">
         <nav className="douchage-tabs" aria-label="Contrôle de douchage">
-          {[['scan', 'Douchage'], ['history', 'Historique'], ['reporting', 'Reporting'], ['admin', 'Références / Import']].map(([key, label]) => (
+          {[['scan', 'Douchage'], ['history', 'Historique'], ['reporting', 'Reporting'], ['printing', 'Gestion impression'], ['admin', 'Références / Import']].map(([key, label]) => (
             <button key={key} className={`btn ${tab === key ? 'btn-primary' : 'btn-outline'}`}
               disabled={busy} aria-pressed={tab === key} onClick={() => { setTab(key); setError(''); setNotice('') }}>{label}</button>
           ))}
@@ -571,6 +603,64 @@ export default function ControleDouchage() {
             ) : <p role="status">Chargement du reporting…</p>}
           </section>
         )}
+        {tab === 'printing' && (
+          <section className="card douchage-panel douchage-printing-panel">
+            <div className="douchage-history-heading">
+              <div>
+                <h3>Gestion impression</h3>
+                <p>Impression directe sur réseau par adresse IP uniquement. Port JetDirect 9100.</p>
+              </div>
+              <span className="douchage-print-mode">Réseau local</span>
+            </div>
+            <div className="douchage-printer-grid">
+              {printers.map(printer => (
+                <article key={printer.code} className="douchage-printer-card">
+                  <header>
+                    <div>
+                      <span className="douchage-printer-model">{printer.model === 'ZEBRA_ZD421' ? 'Zebra ZD 421' : 'Kyocera 1060'}</span>
+                      <h4>{printer.name}</h4>
+                    </div>
+                    <span className={`douchage-printer-status ${printer.enabled && printer.ipAddress ? 'ready' : 'off'}`}>
+                      {printer.enabled && printer.ipAddress ? 'PRÊTE' : 'NON CONFIGURÉE'}
+                    </span>
+                  </header>
+                  <label>Adresse IP
+                    <input className="form-input" value={printer.ipAddress || ''} inputMode="numeric"
+                      placeholder="192.168.1.100" maxLength={15}
+                      onChange={event => setPrinters(previous => previous.map(row =>
+                        row.code === printer.code ? { ...row, ipAddress: event.target.value } : row))} />
+                  </label>
+                  <label>Nom affiché
+                    <input className="form-input" value={printer.name} maxLength={100}
+                      onChange={event => setPrinters(previous => previous.map(row =>
+                        row.code === printer.code ? { ...row, name: event.target.value } : row))} />
+                  </label>
+                  <div className="douchage-printer-options">
+                    <label><input type="checkbox" checked={printer.enabled}
+                      onChange={event => setPrinters(previous => previous.map(row =>
+                        row.code === printer.code ? { ...row, enabled: event.target.checked } : row))} />
+                      Imprimante activée
+                    </label>
+                    <label><input type="radio" name="default-printer" checked={printer.defaultPrinter}
+                      onChange={() => setPrinters(previous => previous.map(row => ({
+                        ...row, defaultPrinter: row.code === printer.code,
+                      })))} />
+                      Par défaut
+                    </label>
+                  </div>
+                  <footer>
+                    <button type="button" className="btn btn-primary" disabled={busy}
+                      onClick={() => savePrinter(printer)}>Enregistrer</button>
+                    <button type="button" className="btn btn-outline"
+                      disabled={busy || !printer.enabled || !printer.ipAddress}
+                      onClick={() => testPrinter(printer.id)}>Tester l'imprimante</button>
+                  </footer>
+                </article>
+              ))}
+              {!printers.length && <p role="status">Chargement des imprimantes…</p>}
+            </div>
+          </section>
+        )}
         {tab === 'admin' && (
           <>
             {canWrite && <div className="douchage-grid">
@@ -627,7 +717,8 @@ export default function ControleDouchage() {
       )}
       {showGuide && <DouchageGuide onClose={() => setShowGuide(false)} />}
       {validation && <DouchageValidation validation={validation} onClose={() => resetDouchageView()}
-        onNext={tab === 'scan' && canWrite ? () => resetDouchageView({ openPreparation: true }) : undefined} />}
+        onNext={tab === 'scan' && canWrite ? () => resetDouchageView({ openPreparation: true }) : undefined}
+        onDirectPrint={tab === 'scan' && canWrite ? directPrintLot : undefined} />}
       {nokAlert && <DouchageNokAlert alert={nokAlert} onAcknowledge={() => {
         setNokAlert(null)
         setScan('')

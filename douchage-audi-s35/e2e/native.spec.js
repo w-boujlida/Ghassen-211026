@@ -288,6 +288,12 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
             let data;
             if (pathname === '/api/douchage/references') {
                 data = [{ id: 91001, pnGalia: pn, champTravail: pn.slice(1), quantite: 2, active: true }];
+            } else if (pathname === '/api/douchage/printers') {
+                data = [
+                    { id: 1, code: 'KYOCERA_1060_1', name: 'Kyocera 1060 - 1', model: 'KYOCERA_1060', ipAddress: '192.168.1.101', port: 9100, enabled: true, defaultPrinter: true },
+                    { id: 2, code: 'KYOCERA_1060_2', name: 'Kyocera 1060 - 2', model: 'KYOCERA_1060', ipAddress: '192.168.1.102', port: 9100, enabled: true, defaultPrinter: false },
+                    { id: 3, code: 'ZEBRA_ZD421', name: 'Zebra ZD 421', model: 'ZEBRA_ZD421', ipAddress: '192.168.1.103', port: 9100, enabled: true, defaultPrinter: false }
+                ];
             } else if (pathname === '/api/douchage/references/resolve') {
                 data = { pnGalia: pn, types: [{ projet: 'AUDI', ligne: 'TEST', version: 'TEST' }],
                     lotsAReprendre: [...containers.values()].filter(lot => lot.avancement < lot.quantite) };
@@ -372,6 +378,11 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
                 const lot = [...containers.values()].find(lot => lot.id === lotId);
                 expect(lot.avancement).toBe(lot.quantite);
                 data = { lot, dateValidation: '2026-11-28T12:00:00' };
+            } else if (/^\/api\/douchage\/printers\/\d+\/test$/.test(pathname)) {
+                data = { success: true, message: 'Test envoyé à Kyocera 1060 - 1 (192.168.1.101).', ipAddress: '192.168.1.101', port: 9100 };
+            } else if (/^\/api\/douchage\/lots\/\d+\/print$/.test(pathname)) {
+                const lotId = Number(pathname.split('/')[4]);
+                data = { success: true, message: `Étiquette du lot #${lotId} envoyée à Kyocera 1060 - 1.`, printerName: 'Kyocera 1060 - 1', lotId };
             } else if (pathname === '/api/notifications/unread-count') {
                 data = { count: 0 };
             } else if (pathname === '/api/auth/my-permissions') {
@@ -508,6 +519,13 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
         await expect(page.getByRole('heading', { name: 'Reporting de douchage', exact: true })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Télécharger le rapport PPT', exact: true })).toBeVisible();
         await expect(page.locator('.douchage-reporting-results')).toContainText('MÉLANGE');
+        await page.getByRole('button', { name: 'Gestion impression', exact: true }).click();
+        await expect(page.getByRole('heading', { name: 'Gestion impression', exact: true })).toBeVisible();
+        await expect(page.locator('.douchage-printer-card')).toHaveCount(3);
+        await expect(page.getByRole('cell', { name: 'Kyocera 1060 - 1', exact: true })).toHaveCount(0);
+        await expect(page.getByText('Kyocera 1060 - 1', { exact: true })).toBeVisible();
+        await expect(page.getByText('Zebra ZD 421', { exact: true })).toBeVisible();
+        await page.getByRole('button', { name: "Tester l'imprimante", exact: true }).first().click();
         await page.getByRole('button', { name: 'Douchage', exact: true }).click();
         await page.getByRole('button', { name: 'Mettre ce lot incomplet', exact: true }).click();
         const incompleteAlert = page.getByRole('alertdialog', { name: 'Mettre le lot incomplet', exact: true });
@@ -567,6 +585,7 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
         await expect(label).toContainText(nextCode);
         await expect(label).toContainText('1 / 1');
         await expect(scanner).toBeDisabled();
+        await label.getByRole('button', { name: 'Impression directe réseau', exact: true }).click();
         await label.getByRole('button', { name: 'Fermer', exact: true }).click();
         await expect(label).not.toBeVisible();
         await expect(page.getByRole('button', { name: 'Douchage', exact: true })).toHaveAttribute('aria-pressed', 'true');
