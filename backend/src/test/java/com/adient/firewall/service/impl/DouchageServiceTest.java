@@ -220,4 +220,51 @@ class DouchageServiceTest {
         assertTrue(failure.getMessage().contains("autre preparation"));
         assertInstanceOf(org.springframework.dao.DuplicateKeyException.class, failure.getCause());
     }
+
+    @Test
+    void marksIncompleteAndResumesOnlyTheOwnedLot() {
+        var repo = mock(DouchageRepository.class);
+        var service = new DouchageService(repo);
+        var lot = new Lot(12, 1, "P112584523R02", "112584523R02", 60,
+                "operator", "AUDI", "S35", "R02", "S260144248");
+        when(repo.lot(12)).thenReturn(lot);
+        when(repo.progress(12)).thenReturn(50L);
+        when(repo.status(12)).thenReturn("EN_COURS");
+        assertEquals(50, service.markIncomplete(12, "operator").avancement());
+        verify(repo).markIncomplete(12);
+        when(repo.status(12)).thenReturn("INCOMPLET");
+        assertThrows(IllegalArgumentException.class, () -> service.scan(
+                new ScanRequest(12, "112584523R0201S040910210726"), "operator"));
+        when(repo.status(12)).thenReturn("INCOMPLET");
+        assertEquals(50, service.resume(12, "operator").avancement());
+        verify(repo).resumeLot(12);
+        assertThrows(AccessDeniedException.class, () -> service.resume(12, "different"));
+    }
+
+    @Test
+    void duplicateReturnsTheOtherIncompleteLotAsResumeCandidate() {
+        var repo = mock(DouchageRepository.class);
+        var service = new DouchageService(repo);
+        var current = new Lot(20, 1, "P112584523R02", "112584523R02", 60,
+                "operator", "AUDI", "S35", "R02", "S260144250");
+        var previous = new Lot(12, 1, "P112584523R02", "112584523R02", 60,
+                "operator", "AUDI", "S35", "R02", "S260144248");
+        String raw = "112584523R0201S040910210726";
+        var duplicate = new Scan(99, 1, 12, previous.pnGalia(), raw,
+                previous.champTravail(), "OK", java.time.LocalDateTime.now(),
+                java.time.LocalDate.of(2026, 7, 21), "operator", "S260144248");
+        when(repo.lot(20)).thenReturn(current);
+        when(repo.reference(1, true)).thenReturn(new Reference(1, current.pnGalia(), current.champTravail(), 60, true));
+        when(repo.progress(20)).thenReturn(10L);
+        when(repo.status(20)).thenReturn("EN_COURS");
+        when(repo.duplicate(1, raw)).thenReturn(Optional.of(duplicate));
+        when(repo.lot(12)).thenReturn(previous);
+        when(repo.progress(12)).thenReturn(50L);
+        when(repo.status(12)).thenReturn("INCOMPLET");
+        var result = service.scan(new ScanRequest(20, raw), "operator");
+        assertTrue(result.doublon());
+        assertEquals(12, result.resumeLotId());
+        assertEquals(50, result.resumeLotAvancement());
+        assertEquals("S260144248", result.resumeLotNumeroContenant());
+    }
 }

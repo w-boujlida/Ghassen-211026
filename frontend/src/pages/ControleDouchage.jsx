@@ -6,6 +6,8 @@ import DouchageLotSetup from '../components/DouchageLotSetup.jsx'
 import DouchageGuide, { DouchageSteps } from '../components/DouchageGuide.jsx'
 import DouchageValidation from '../components/DouchageValidation.jsx'
 import DouchageNokAlert from '../components/DouchageNokAlert.jsx'
+import DouchageIncompleteAlert from '../components/DouchageIncompleteAlert.jsx'
+import DouchageResumeLotAlert from '../components/DouchageResumeLotAlert.jsx'
 import './ControleDouchage.css'
 
 const emptyReference = { id: null, pnGalia: '', quantite: 22 }
@@ -25,6 +27,8 @@ export default function ControleDouchage() {
   const [autoScan, setAutoScan] = useState(true)
   const [result, setResult] = useState(null)
   const [nokAlert, setNokAlert] = useState(null)
+  const [incompleteAlert, setIncompleteAlert] = useState(null)
+  const [resumeLotAlert, setResumeLotAlert] = useState(null)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [audioWarning, setAudioWarning] = useState('')
@@ -82,15 +86,16 @@ export default function ControleDouchage() {
   }, [tab])
 
   useEffect(() => {
-    if (tab === 'scan' && !showLotSetup && !showGuide && !validation && !nokAlert && lot && lot.avancement < lot.quantite && !busy) piece.current?.focus()
-  }, [tab, showLotSetup, showGuide, validation, nokAlert, lot, busy, autoScan])
+    if (tab === 'scan' && !showLotSetup && !showGuide && !validation && !nokAlert && !incompleteAlert && !resumeLotAlert
+      && lot && lot.avancement < lot.quantite && !busy) piece.current?.focus()
+  }, [tab, showLotSetup, showGuide, validation, nokAlert, incompleteAlert, resumeLotAlert, lot, busy, autoScan])
 
   useEffect(() => {
-    if (!autoScan || !canWrite || tab !== 'scan' || showLotSetup || showGuide || validation || nokAlert || busy
+    if (!autoScan || !canWrite || tab !== 'scan' || showLotSetup || showGuide || validation || nokAlert || incompleteAlert || resumeLotAlert || busy
       || !lot || lot.avancement >= lot.quantite || !scan.trim() || autoAttempt.current === scan) return
     const timer = window.setTimeout(() => scanPiece(), 300)
     return () => window.clearTimeout(timer)
-  }, [scan, autoScan, canWrite, tab, showLotSetup, showGuide, validation, nokAlert, lot, busy])
+  }, [scan, autoScan, canWrite, tab, showLotSetup, showGuide, validation, nokAlert, incompleteAlert, resumeLotAlert, lot, busy])
 
   useEffect(() => () => {
     if (audio.current) audio.current.close().catch(error => console.error('[douchage] Fermeture du son impossible', error))
@@ -146,9 +151,33 @@ export default function ControleDouchage() {
     })
   }
 
+  async function markLotIncomplete() {
+    if (!lot) return
+    await action(async () => {
+      await douchageApi.markLotIncomplete(lot.id)
+      setIncompleteAlert(null)
+      setScan('')
+      setResult(null)
+      setLot(null)
+      setNotice(`Lot #${lot.id} mis en incomplet. Vous pourrez le reprendre depuis sa référence P ou son contenant S/M.`)
+    })
+  }
+
+  async function continueResumeLot() {
+    if (!resumeLotAlert) return
+    await action(async () => {
+      const resumed = await douchageApi.resumeLot(resumeLotAlert.id)
+      setLot(resumed)
+      setResumeLotAlert(null)
+      setScan('')
+      setResult(null)
+      setNotice(`Lot incomplet #${resumeLotAlert.id} repris : ${resumed.avancement} / ${resumed.quantite}.`)
+    })
+  }
+
   async function scanPiece(event) {
     event?.preventDefault()
-    if (!canWrite || tab !== 'scan' || !lot || showLotSetup || showGuide || validation || nokAlert
+    if (!canWrite || tab !== 'scan' || !lot || showLotSetup || showGuide || validation || nokAlert || incompleteAlert || resumeLotAlert
       || busy || inFlight.current || lot.avancement >= lot.quantite || !scan.trim()) return
     autoAttempt.current = scan
     await action(async () => {
@@ -162,7 +191,16 @@ export default function ControleDouchage() {
       setResult(response)
       setLot(previous => ({ ...previous, avancement: response.avancement }))
       if (response.doublon || response.resultat === 'NOK') beep()
-      if (response.doublon) {
+      if (response.resumeLotId) {
+        setResumeLotAlert({
+          id: response.resumeLotId,
+          pnGalia: response.resumeLotPnGalia || lot.pnGalia,
+          quantity: response.resumeLotQuantity,
+          quantite: response.resumeLotQuantity,
+          avancement: response.resumeLotAvancement,
+          numeroContenant: response.resumeLotNumeroContenant,
+        })
+      } else if (response.doublon) {
         setNokAlert({ kind: 'duplicate', message: response.message, pnGalia: lot.pnGalia, scanBrut: scan })
       } else if (response.resultat === 'NOK') {
         setNokAlert({ message: response.message, pnGalia: lot.pnGalia, scanBrut: scan })
@@ -254,6 +292,8 @@ export default function ControleDouchage() {
               </button>
               {lot && lot.avancement === lot.quantite && <button className="btn btn-outline" disabled={busy}
                 onClick={() => showValidation(lot.id)}>Étiquette de validation A5</button>}
+              {lot && lot.avancement < lot.quantite && <button type="button" className="btn btn-danger"
+                disabled={busy || !canWrite} onClick={() => setIncompleteAlert(lot)}>Mettre ce lot incomplet</button>}
               {!activeReferences.length && <p>Un PN reconnu dans Projets peut créer sa référence automatiquement. L'import Excel reste disponible.</p>}
             </section>
             <section className="card douchage-panel">
@@ -268,7 +308,7 @@ export default function ControleDouchage() {
                 </label>
                 <label htmlFor="douchage-piece">{autoScan ? 'Scanner une pièce — sans Entrée' : 'Scanner une pièce puis Entrée'}</label>
                 <input id="douchage-piece" ref={piece} className="form-input" value={scan} required maxLength={512}
-                  disabled={!canWrite || showLotSetup || Boolean(nokAlert) || !lot || lot.avancement >= lot.quantite} readOnly={busy}
+                  disabled={!canWrite || showLotSetup || Boolean(nokAlert) || Boolean(incompleteAlert) || Boolean(resumeLotAlert) || !lot || lot.avancement >= lot.quantite} readOnly={busy}
                   autoComplete="off" spellCheck={false} onChange={event => {
                     autoAttempt.current = null
                     setScan(event.target.value)
@@ -419,6 +459,10 @@ export default function ControleDouchage() {
         setScan('')
         autoAttempt.current = null
       }} />}
+      {incompleteAlert && <DouchageIncompleteAlert lot={incompleteAlert} busy={busy}
+        onConfirm={markLotIncomplete} onCancel={() => setIncompleteAlert(null)} />}
+      {resumeLotAlert && <DouchageResumeLotAlert lot={resumeLotAlert} busy={busy}
+        onContinue={continueResumeLot} onCancel={() => setResumeLotAlert(null)} />}
     </div>
   )
 }

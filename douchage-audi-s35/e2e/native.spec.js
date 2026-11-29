@@ -316,6 +316,13 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
                 }
                 activeLot = data;
                 count = activeLot.avancement;
+            } else if (/^\/api\/douchage\/lots\/\d+\/resume$/.test(pathname)) {
+                const lotId = Number(pathname.split('/')[4]);
+                data = [...containers.values()].find(lot => lot.id === lotId) || activeLot;
+                activeLot = data;
+                count = activeLot.avancement;
+            } else if (/^\/api\/douchage\/lots\/\d+\/incomplete$/.test(pathname)) {
+                data = activeLot;
             } else if (pathname === '/api/douchage/scans') {
                 scanRequests++;
                 const raw = route.request().postDataJSON().scanBrut;
@@ -471,6 +478,24 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
         await expect(page.locator('tbody tr')).toHaveCount(4);
         await expect(page.getByRole('cell', { name: containingCode, exact: true })).toHaveCount(4);
         await page.getByRole('button', { name: 'Douchage', exact: true }).click();
+        await page.getByRole('button', { name: 'Mettre ce lot incomplet', exact: true }).click();
+        const incompleteAlert = page.getByRole('alertdialog', { name: 'Mettre le lot incomplet', exact: true });
+        await expect(incompleteAlert).toBeVisible();
+        await expect(incompleteAlert).toContainText('1 pièces OK sur 2 attendues');
+        await incompleteAlert.getByRole('button', { name: "OK, j'ai lu — mettre incomplet", exact: true }).click();
+        await expect(incompleteAlert).not.toBeVisible();
+        await expect(page.getByRole('status')).toContainText('mis en incomplet');
+        await page.getByRole('button', { name: 'Préparer le lot', exact: true }).click();
+        await page.locator('#douchage-reference-code').fill(pn);
+        await page.locator('#douchage-reference-code').press('Enter');
+        const resumeChoice = page.getByRole('alertdialog', { name: 'Lot incomplet détecté', exact: true });
+        await expect(resumeChoice).toBeVisible();
+        await expect(resumeChoice).toContainText('1 / 2');
+        await resumeChoice.getByRole('button', { name: 'Continuer le lot sélectionné', exact: true }).click();
+        await expect(page.locator('#douchage-lot-quantity')).toHaveValue('2');
+        await expect(page.locator('#douchage-container-code')).toHaveValue(containingCode);
+        await page.getByRole('button', { name: 'Valider et commencer le scan', exact: true }).click();
+        await expect(page.locator('.douchage-counter')).toHaveText('1 / 2');
         await page.getByRole('button', { name: 'Changer / reprendre le lot', exact: true }).click();
         await expect(containerInput).toBeFocused();
         await expect(page.locator('#douchage-lot-quantity')).toHaveValue('2');

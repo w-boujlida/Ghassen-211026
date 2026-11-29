@@ -55,6 +55,16 @@ public class DouchageController {
         return ApiResponse.ok(service.start(request, authentication.getName()));
     }
 
+    @PostMapping("/lots/{id}/resume")
+    public ApiResponse<LotView> resume(@PathVariable long id, Authentication authentication) {
+        return ApiResponse.ok(service.resume(id, authentication.getName()));
+    }
+
+    @PostMapping("/lots/{id}/incomplete")
+    public ApiResponse<LotView> markIncomplete(@PathVariable long id, Authentication authentication) {
+        return ApiResponse.ok(service.markIncomplete(id, authentication.getName()));
+    }
+
     @GetMapping("/lots/resolve")
     public ApiResponse<Contenant> contenant(@RequestParam String pnGalia, @RequestParam String numeroContenant,
                                             Authentication authentication) {

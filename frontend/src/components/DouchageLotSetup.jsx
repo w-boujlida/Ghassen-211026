@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { douchageApi } from '../api/douchage.api.js'
 import { GaliaLabelDiagram } from './DouchageGuide.jsx'
+import DouchageResumeChoice from './DouchageResumeChoice.jsx'
 
 export default function DouchageLotSetup({ current, references, submitting, error, onClose, onConfirm, onHelp }) {
   const [pn, setPn] = useState(current?.pnGalia || '')
@@ -13,6 +14,7 @@ export default function DouchageLotSetup({ current, references, submitting, erro
   const [resumeSelection, setResumeSelection] = useState(null)
   const [resolving, setResolving] = useState(false)
   const [lookupError, setLookupError] = useState('')
+  const [resumePrompt, setResumePrompt] = useState(null)
   const dialog = useRef(null)
   const pnInput = useRef(null)
   const quantityInput = useRef(null)
@@ -62,6 +64,7 @@ export default function DouchageLotSetup({ current, references, submitting, erro
           setContainerScan(previous.numeroContenant || '')
         }
       }
+      if (!previous && result.lotsAReprendre?.length) setResumePrompt(result.lotsAReprendre)
     } catch (error) {
       setLookupError(error.response?.data?.error || error.message)
     } finally {
@@ -255,6 +258,18 @@ export default function DouchageLotSetup({ current, references, submitting, erro
         <button ref={confirmButton} type="submit" disabled={busy || !type || !validQuantity || !containerLookup}>Valider et commencer le scan</button>
       </footer>
     </form>
+    {resumePrompt && <DouchageResumeChoice lots={resumePrompt}
+      onChoose={previous => {
+        const index = preparation?.types.findIndex(type =>
+          type.projet === previous.projet && type.ligne === previous.ligne && type.version === previous.version)
+        if (index >= 0) setTypeIndex(String(index))
+        setResumeSelection(previous)
+        setQuantity('')
+        setContainerLookup(null)
+        setContainerScan(previous.numeroContenant || '')
+        setResumePrompt(null)
+      }}
+      onNew={() => setResumePrompt(null)} />}
     </div>, document.body
   )
 }

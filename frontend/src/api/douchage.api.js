@@ -11,6 +11,8 @@ export const douchageApi = {
     : http.post('/douchage/references', body)).then(unwrap),
   deleteReference: id => http.delete(`/douchage/references/${id}`).then(unwrap),
   startLot: body => http.post('/douchage/lots', body).then(unwrap),
+  resumeLot: lotId => http.post(`/douchage/lots/${lotId}/resume`).then(unwrap),
+  markLotIncomplete: lotId => http.post(`/douchage/lots/${lotId}/incomplete`).then(unwrap),
   validation: lotId => http.get(`/douchage/lots/${lotId}/validation`).then(unwrap),
   scan: (lotId, scanBrut) => http.post('/douchage/scans', { lotId, scanBrut }).then(unwrap),
   history: params => http.get('/douchage/historique', { params }).then(unwrap),

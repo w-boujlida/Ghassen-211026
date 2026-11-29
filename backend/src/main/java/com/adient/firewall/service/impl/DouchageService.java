@@ -76,6 +76,28 @@ public class DouchageService {
         return new Contenant(code, view(lot));
     }
 
+    public LotView resume(long lotId, String operator) {
+        Lot lot = repo.lot(lotId);
+        String actor = DouchageRules.operator(operator);
+        if (!lot.operateur().equals(actor)) throw new AccessDeniedException("Ce lot appartient a un autre operateur.");
+        if (lot.projet() == null || lot.projet().isBlank()) throw new IllegalArgumentException("Ce lot n'a pas de preparation valide.");
+        if (repo.progress(lot.id()) >= lot.quantite()) throw new IllegalArgumentException("Ce lot est deja termine.");
+        if ("TERMINE".equals(repo.status(lot.id()))) throw new IllegalArgumentException("Ce lot est deja termine.");
+        repo.resumeLot(lot.id());
+        return view(repo.lot(lot.id()));
+    }
+
+    public LotView markIncomplete(long lotId, String operator) {
+        Lot lot = repo.lot(lotId);
+        String actor = DouchageRules.operator(operator);
+        if (!lot.operateur().equals(actor)) throw new AccessDeniedException("Ce lot appartient a un autre operateur.");
+        long count = repo.progress(lot.id());
+        if (count >= lot.quantite()) throw new IllegalArgumentException("Un lot complet ne peut pas etre mis en incomplet.");
+        if ("TERMINE".equals(repo.status(lot.id()))) throw new IllegalArgumentException("Ce lot est deja termine.");
+        repo.markIncomplete(lot.id());
+        return view(repo.lot(lot.id()));
+    }
+
     public LotView start(LotRequest request, String operator) {
         String contenant = DouchageRules.contenant(request.numeroContenant());
         if (request.projet() == null || request.projet().isBlank() || request.ligne() == null || request.version() == null
@@ -120,6 +142,7 @@ public class DouchageService {
                     repo.attachContenant(lot.id(), contenant);
                     lot = repo.lot(lot.id());
                 }
+                repo.resumeLot(lot.id());
                 return view(lot);
             }
             return view(repo.lot(repo.createLot(ref, request.quantite(), actor, project, line, version, contenant)));
@@ -139,17 +162,35 @@ public class DouchageService {
 
     public ScanView scan(ScanRequest request, String operator) {
         Lot lot = repo.lot(request.lotId());
-        if (!lot.operateur().equals(operator)) throw new AccessDeniedException("Ce lot appartient a un autre operateur.");
+        String actor = DouchageRules.operator(operator);
+        if (!lot.operateur().equals(actor)) throw new AccessDeniedException("Ce lot appartient a un autre operateur.");
         if (lot.projet() == null || lot.projet().isBlank()) {
             throw new IllegalArgumentException("Ce lot n'est pas prepare. Validez le projet, la ligne et la version avant de doucher.");
+        }
+        if ("INCOMPLET".equals(repo.status(lot.id()))) {
+            throw new IllegalArgumentException("Ce lot est mis en incomplet. Reprenez-le avant de continuer.");
         }
         active(lot.referenceId());
         String raw = request.scanBrut() == null ? "" : request.scanBrut().trim();
         if (raw.isEmpty() || raw.length() > 512) throw new IllegalArgumentException("Scan vide ou trop long.");
         long count = repo.progress(lot.id());
         var duplicate = repo.duplicate(lot.referenceId(), raw);
-        if (duplicate.isPresent()) return new ScanView(duplicate.get().resultat(), true, count, lot.quantite(),
-                duplicate.get().datePiece(), "DOUBLON : piece deja scannee pour cette reference, non comptee.");
+        if (duplicate.isPresent()) {
+            Scan duplicateScan = duplicate.get();
+            Lot previous = repo.lot(duplicateScan.lotId());
+            long previousCount = repo.progress(previous.id());
+            if (previous.id() != lot.id() && previous.operateur().equals(actor)
+                    && previousCount < previous.quantite()
+                    && !"TERMINE".equals(repo.status(previous.id()))) {
+                return new ScanView(duplicateScan.resultat(), true, count, lot.quantite(),
+                        duplicateScan.datePiece(), "DOUBLON : piece deja scannee. Voulez-vous continuer le lot incomplet #" + previous.id() + "?",
+                        previous.id(), previous.pnGalia(), previous.quantite(),
+                        previousCount, previous.numeroContenant());
+            }
+            return new ScanView(duplicateScan.resultat(), true, count, lot.quantite(),
+                    duplicateScan.datePiece(), "DOUBLON : piece deja scannee pour cette reference, non comptee.",
+                    null, null, null, null, null);
+        }
         if (count >= lot.quantite()) throw new IllegalArgumentException("Lot termine. Demarrez le lot suivant.");
         String champ = raw.substring(0, Math.min(12, raw.length())).toUpperCase(Locale.ROOT);
         String result = champ.equalsIgnoreCase(lot.champTravail()) ? "OK" : "NOK";
@@ -159,7 +200,8 @@ public class DouchageService {
         String message = result.equals("OK") ? "Piece conforme." : "NOK : reference de la piece incorrecte.";
         if (pieceDate == null) message += " Date piece absente ou invalide.";
         if (count == lot.quantite()) message += " Lot termine.";
-        return new ScanView(result, false, count, lot.quantite(), pieceDate, message);
+        return new ScanView(result, false, count, lot.quantite(), pieceDate, message,
+                null, null, null, null, null);
     }
 
     private Reference active(long id) {
@@ -179,6 +221,7 @@ public class DouchageService {
         if (view.avancement() != view.quantite()) {
             throw new IllegalArgumentException("Lot incomplet : l'etiquette exige exactement " + view.quantite() + " pieces OK uniques.");
         }
+        repo.markComplete(id);
         return new ValidationLot(view, repo.completionDate(id));
     }
 

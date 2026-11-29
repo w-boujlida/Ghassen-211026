@@ -25,7 +25,9 @@ public final class DouchageDto {
     public record Scan(long id, long referenceId, long lotId, String pnGalia, String scanBrut,
                        String champTravail, String resultat, LocalDateTime dateScan, LocalDate datePiece, String operateur,
                        String numeroContenant) {}
-    public record ScanView(String resultat, boolean doublon, long avancement, int quantite, LocalDate datePiece, String message) {}
+    public record ScanView(String resultat, boolean doublon, long avancement, int quantite, LocalDate datePiece, String message,
+                           Long resumeLotId, String resumeLotPnGalia, Integer resumeLotQuantity,
+                           Long resumeLotAvancement, String resumeLotNumeroContenant) {}
     public record History(List<Scan> scans, long total, int page, int totalPages) {}
     public record LotHistory(long id, long referenceId, String pnGalia, int quantite, long okCount,
                              long nokCount, long avancement, String operateur, String projet, String ligne,

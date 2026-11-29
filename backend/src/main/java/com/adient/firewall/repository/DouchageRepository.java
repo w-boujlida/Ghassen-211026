@@ -71,6 +71,17 @@ public class DouchageRepository {
             if (count == null) throw new IllegalStateException("Impossible de verifier la preparation des lots.");
             if (count == 0) db.execute("ALTER TABLE SYSTEM.DOUCHAGE_LOTS ADD (" + column + " VARCHAR2(128 CHAR))");
         }
+        Integer statusCount = db.queryForObject("""
+                SELECT COUNT(*) FROM ALL_TAB_COLUMNS
+                WHERE OWNER='SYSTEM' AND TABLE_NAME='DOUCHAGE_LOTS' AND COLUMN_NAME='STATUT'
+                """, Integer.class);
+        if (statusCount == null) throw new IllegalStateException("Impossible de verifier le statut des lots.");
+        if (statusCount == 0) db.execute("""
+                ALTER TABLE SYSTEM.DOUCHAGE_LOTS ADD (
+                    STATUT VARCHAR2(16 CHAR) DEFAULT 'EN_COURS' NOT NULL
+                    CHECK (STATUT IN ('EN_COURS','INCOMPLET','TERMINE'))
+                )
+                """);
         index("IDX_DOUCHAGE_HISTORY", "SYSTEM.DOUCHAGE_SCANS(REFERENCE_ID, DATE_SCAN)", false);
         index("IDX_DOUCHAGE_LOT", "SYSTEM.DOUCHAGE_SCANS(LOT_ID, RESULTAT)", false);
         index("IDX_DOUCHAGE_OPERATOR", "SYSTEM.DOUCHAGE_LOTS(REFERENCE_ID, OPERATEUR, ID)", false);
@@ -139,14 +150,15 @@ public class DouchageRepository {
 
     public long createLot(Reference reference, int quantity, String operator, String project, String line, String version,
                           String contenant) {
-        return insert("INSERT INTO SYSTEM.DOUCHAGE_LOTS(REFERENCE_ID,QUANTITE,OPERATEUR,PROJET,LIGNE,VERSION,NUMERO_CONTENANT) VALUES (?,?,?,?,?,?,?)",
-                reference.id(), quantity, operator, project, line, version, contenant);
+        return insert("INSERT INTO SYSTEM.DOUCHAGE_LOTS(REFERENCE_ID,QUANTITE,OPERATEUR,PROJET,LIGNE,VERSION,NUMERO_CONTENANT,STATUT) VALUES (?,?,?,?,?,?,?,?)",
+                reference.id(), quantity, operator, project, line, version, contenant, "EN_COURS");
     }
 
     public List<Lot> unfinishedLots(long referenceId, String operator) {
         return db.queryForList("""
                 SELECT l.ID FROM SYSTEM.DOUCHAGE_LOTS l WHERE l.REFERENCE_ID=? AND l.OPERATEUR=?
                 AND l.QUANTITE > (SELECT COUNT(*) FROM SYSTEM.DOUCHAGE_SCANS s WHERE s.LOT_ID=l.ID AND s.RESULTAT='OK')
+                AND NVL(l.STATUT,'EN_COURS') <> 'TERMINE'
                 ORDER BY l.ID DESC
                 """, Long.class, referenceId, operator).stream().map(this::lot).toList();
     }
@@ -174,6 +186,22 @@ public class DouchageRepository {
 
     public long progress(long lotId) {
         return Objects.requireNonNull(db.queryForObject("SELECT COUNT(*) FROM SYSTEM.DOUCHAGE_SCANS WHERE LOT_ID=? AND RESULTAT='OK'", Long.class, lotId));
+    }
+
+    public String status(long lotId) {
+        return db.queryForObject("SELECT NVL(STATUT,'EN_COURS') FROM SYSTEM.DOUCHAGE_LOTS WHERE ID=?", String.class, lotId);
+    }
+
+    public void resumeLot(long lotId) {
+        db.update("UPDATE SYSTEM.DOUCHAGE_LOTS SET STATUT='EN_COURS' WHERE ID=? AND NVL(STATUT,'EN_COURS')<> 'TERMINE'", lotId);
+    }
+
+    public void markIncomplete(long lotId) {
+        db.update("UPDATE SYSTEM.DOUCHAGE_LOTS SET STATUT='INCOMPLET' WHERE ID=? AND NVL(STATUT,'EN_COURS')<> 'TERMINE'", lotId);
+    }
+
+    public void markComplete(long lotId) {
+        db.update("UPDATE SYSTEM.DOUCHAGE_LOTS SET STATUT='TERMINE' WHERE ID=? ", lotId);
     }
 
     public LocalDateTime completionDate(long lotId) {
