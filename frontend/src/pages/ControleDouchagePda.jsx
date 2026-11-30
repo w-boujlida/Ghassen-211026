@@ -163,8 +163,13 @@ export default function ControleDouchagePda() {
           <strong>Zebra MC330L</strong>
           <span>Contrôle douchage</span>
         </div>
-        <button type="button" className="douchage-pda-user" aria-label="Déconnexion"
-          onClick={logout}>{user?.matricule}</button>
+        <div className="douchage-pda-header-actions">
+          <a className="douchage-pda-apk" href="/douchage-zebra-mc330l.apk" download>
+            APK
+          </a>
+          <button type="button" className="douchage-pda-user" aria-label="Déconnexion"
+            onClick={logout}>{user?.matricule}</button>
+        </div>
       </header>
 
       <nav className="douchage-pda-tabs" aria-label="Navigation PDA">

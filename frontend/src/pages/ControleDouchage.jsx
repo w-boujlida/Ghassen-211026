@@ -364,6 +364,9 @@ export default function ControleDouchage() {
             onClick={() => window.open('/controle-douchage/pda', '_blank', 'noopener,noreferrer')}>
             Version PDA Zebra
           </button>
+          <a className="btn btn-outline" href="/douchage-zebra-mc330l.apk" download>
+            Télécharger APK Zebra
+          </a>
         </div>
       </div>
       <div className="content">
