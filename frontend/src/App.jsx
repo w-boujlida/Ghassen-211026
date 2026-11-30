@@ -8,6 +8,7 @@ import Home from './pages/Home.jsx'
 import Firewall from './pages/Firewall.jsx'
 import Csl from './pages/Csl.jsx'
 import ControleDouchage from './pages/ControleDouchage.jsx'
+import ControleDouchagePda from './pages/ControleDouchagePda.jsx'
 import Employees from './pages/Employees.jsx'
 import Projects from './pages/Projects.jsx'
 import Reports from './pages/Reports.jsx'
@@ -90,6 +91,12 @@ function DouchageRoute({ children }) {
   return <Layout>{children}</Layout>
 }
 
+function DouchagePdaRoute({ children }) {
+  const { token } = useAuth()
+  if (!token) return <Navigate to="/login" replace />
+  return children
+}
+
 function AppRoutes() {
   const { token } = useAuth()
   return (
@@ -100,6 +107,8 @@ function AppRoutes() {
       <Route path="/firewall"               element={<PrivateRoute><Firewall /></PrivateRoute>} />
       <Route path="/csl"                    element={<PrivateRoute><Csl /></PrivateRoute>} />
       <Route path="/controle-douchage"       element={<DouchageRoute><ControleDouchage /></DouchageRoute>} />
+      <Route path="/controle-douchage/pda"   element={<DouchagePdaRoute><ControleDouchagePda /></DouchagePdaRoute>} />
+      <Route path="/pda/controle-douchage"   element={<DouchagePdaRoute><ControleDouchagePda /></DouchagePdaRoute>} />
       <Route path="/delibera"              element={<PrivateRoute><Delibera /></PrivateRoute>} />
       <Route path="/delibera-dashboard"     element={<Navigate to="/home?tab=delibera" replace />} />
       <Route path="/delibera-forms"        element={<PrivateRoute><DeliberaForms /></PrivateRoute>} />

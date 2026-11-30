@@ -358,7 +358,13 @@ export default function ControleDouchage() {
     <div className="douchage-module">
       <div className="header">
         <div className="header-left"><h2>Controle de douchage</h2><span className="header-subtitle">Production Audi S35 · Base Oracle partagée</span></div>
-        <button type="button" className="btn btn-outline" onClick={() => setShowGuide(true)}>Guide illustré</button>
+        <div className="douchage-header-actions">
+          <button type="button" className="btn btn-outline" onClick={() => setShowGuide(true)}>Guide illustré</button>
+          <button type="button" className="btn btn-primary"
+            onClick={() => window.open('/controle-douchage/pda', '_blank', 'noopener,noreferrer')}>
+            Version PDA Zebra
+          </button>
+        </div>
       </div>
       <div className="content">
         <nav className="douchage-tabs" aria-label="Contrôle de douchage">
