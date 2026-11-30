@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { douchageApi } from '../api/douchage.api.js'
 import { useAuth } from '../contexts/AuthContext.jsx'
-import DouchageLotSetup from '../components/DouchageLotSetup.jsx'
+import DouchageLotSetupPda from '../components/DouchageLotSetupPda.jsx'
 import DouchageNokAlert from '../components/DouchageNokAlert.jsx'
 import DouchageIncompleteAlert from '../components/DouchageIncompleteAlert.jsx'
 import DouchageResumeLotAlert from '../components/DouchageResumeLotAlert.jsx'
@@ -277,9 +277,8 @@ export default function ControleDouchagePda() {
       )}
 
       {showSetup && canWrite && tab === 'scan' && (
-        <DouchageLotSetup current={lot} references={activeReferences} submitting={busy} error={error}
-          onClose={() => setShowSetup(false)} onConfirm={startLot}
-          onHelp={() => setNotice('Préparez P, puis Q, puis S/M.')} />
+        <DouchageLotSetupPda current={lot} references={activeReferences} submitting={busy} error={error}
+          onClose={() => setShowSetup(false)} onConfirm={startLot} />
       )}
       {nokAlert && <DouchageNokAlert alert={nokAlert} onAcknowledge={() => {
         setNokAlert(null)
