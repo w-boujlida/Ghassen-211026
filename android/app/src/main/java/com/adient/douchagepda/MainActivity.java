@@ -36,7 +36,7 @@ public class MainActivity extends Activity {
         settings.setDatabaseEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
-        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        settings.setCacheMode(WebSettings.LOAD_NO_CACHE);
         settings.setBuiltInZoomControls(false);
         settings.setDisplayZoomControls(false);
         settings.setSupportZoom(false);
@@ -44,10 +44,12 @@ public class MainActivity extends Activity {
         settings.setUseWideViewPort(true);
         settings.setUserAgentString(settings.getUserAgentString() + " ZebraMC330L DouchagePDA");
 
+        webView.clearCache(true);
+        webView.clearHistory();
         webView.setWebViewClient(new WebViewClient());
         webView.setWebChromeClient(new WebChromeClient());
         setContentView(webView);
-        webView.loadUrl(PDA_URL);
+        webView.loadUrl(PDA_URL + "?apk=" + System.currentTimeMillis());
     }
 
     @Override
