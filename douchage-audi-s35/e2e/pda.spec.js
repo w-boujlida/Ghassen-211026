@@ -68,13 +68,16 @@ test('PDA route shows only Douchage and History', async ({ browser }) => {
   await expect(page.getByRole('button', { name: 'Gestion impression', exact: true })).not.toBeVisible();
   await expect(page.getByRole('button', { name: 'Références / Import', exact: true })).not.toBeVisible();
 
+  await expect(page.locator('#pda-pn')).not.toBeVisible();
+  await expect(page.getByText('Repérez ces zones sur votre étiquette.', { exact: false })).not.toBeVisible();
+  const prepareLot = page.getByRole('button', { name: 'Préparer un lot', exact: true });
+  await expect(prepareLot).toBeVisible();
+  await prepareLot.click();
   await expect(page.locator('#pda-pn')).toBeVisible();
   await expect(page.locator('#pda-pn')).toBeFocused();
-  await expect(page.getByText('Repérez ces zones sur votre étiquette.', { exact: false })).not.toBeVisible();
   const setupClose = page.getByRole('button', { name: 'Fermer la préparation', exact: true });
   await expect(setupClose).toBeVisible();
   await setupClose.click();
-  await expect(page.getByRole('button', { name: 'Préparer un lot', exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'HISTORIQUE', exact: true }).click();
   await expect(page.getByText('1 résultat(s)', { exact: true })).toBeVisible();

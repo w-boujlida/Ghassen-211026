@@ -18,7 +18,7 @@ export default function ControleDouchagePda() {
   const [tab, setTab] = useState('scan')
   const [references, setReferences] = useState([])
   const [lot, setLot] = useState(null)
-  const [showSetup, setShowSetup] = useState(true)
+  const [showSetup, setShowSetup] = useState(false)
   const [scan, setScan] = useState('')
   const [result, setResult] = useState(null)
   const [nokAlert, setNokAlert] = useState(null)
