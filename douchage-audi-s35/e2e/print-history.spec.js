@@ -50,9 +50,16 @@ async function setup(page, { role = 'admin', permission = 'write', failPrint = f
                 quantite: 22, avancement: 22, operateur: excelLot ? 'IMPORT_EXCEL_DATE_PIECE' : '4944', projet: excelLot ? null : 'AUDI', ligne: 'S35',
                 version: 'V1', createdAt: '2026-11-30T10:00:00', lastScanAt: original.validationAt,
                 complete: true, status: 'TERMINE',
-            }]).filter(lot => url.searchParams.get('status') !== 'VIDE'
-                || (lot.status !== 'TERMINE' && (lot.okCount || 0) === 0
-                    && (lot.nokCount || 0) === 0 && (lot.melangeCount || 0) === 0));
+            }]).filter(lot => {
+                const status = url.searchParams.get('status');
+                const result = url.searchParams.get('resultat');
+                if (status === 'VIDE') return lot.status !== 'TERMINE' && (lot.okCount || 0) === 0
+                    && (lot.nokCount || 0) === 0 && (lot.melangeCount || 0) === 0;
+                if (status === 'TERMINE') return lot.status === 'TERMINE' || lot.complete;
+                if (status === 'INCOMPLET') return lot.status === 'INCOMPLET';
+                if (result === 'OK') return (lot.okCount || 0) > 0;
+                return true;
+            });
             return reply({ lots: filteredLots, total: filteredLots.length, page: 1, totalPages: 1 });
         }
         if (/^\/api\/douchage\/lots\/\d+\/empty$/.test(path) && request.method() === 'PUT') {
@@ -142,6 +149,34 @@ test('offers a dedicated zero-scan lot filter for superadmin', async ({ page }) 
     await expect(page.getByRole('row').filter({ hasText: '#700' })).toContainText('Archiver');
     await expect(page.getByRole('row').filter({ hasText: '#701' })).toHaveCount(0);
     await expect(page.getByRole('row').filter({ hasText: '#702' })).toHaveCount(0);
+});
+
+test('makes lot KPI cards immediately filter the history', async ({ page }) => {
+    await setup(page, { role: 'superadmin', lots: [
+        { ...emptyLot, id: 700, okCount: 0, status: 'EN_COURS' },
+        { ...emptyLot, id: 701, okCount: 12, status: 'INCOMPLET', complete: false },
+        { ...emptyLot, id: 702, okCount: 25, status: 'TERMINE', complete: true },
+    ], initialView: 'lots' });
+    await page.getByRole('button', { name: 'Historique', exact: true }).click();
+    await page.getByRole('button', { name: 'Par lot P / Q / S/M', exact: true }).click();
+
+    await page.getByRole('button', { name: 'Afficher les lots complets', exact: true }).click();
+    await expect(page.getByRole('row').filter({ hasText: '#702' })).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: '#700' })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Afficher les lots incomplets', exact: true }).click();
+    await expect(page.getByRole('row').filter({ hasText: '#701' })).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: '#702' })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Afficher les lots avec pièces OK', exact: true }).click();
+    await expect(page.getByRole('row').filter({ hasText: '#701' })).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: '#702' })).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: '#700' })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Afficher tous les lots', exact: true }).click();
+    await expect(page.getByRole('row').filter({ hasText: '#700' })).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: '#701' })).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: '#702' })).toBeVisible();
 });
 
 test('operators and lots with NOK or MELANGE scans have no empty-lot actions', async ({ page }) => {

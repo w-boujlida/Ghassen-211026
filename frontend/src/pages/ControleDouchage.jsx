@@ -545,10 +545,34 @@ export default function ControleDouchage() {
             {historyView === 'lot' ? (
               <>
                 <div className="douchage-history-kpis" aria-label="Résumé des lots">
-                  <article><span>Lots</span><strong>{lotHistory.total}</strong></article>
-                  <article className="complete"><span>Complets</span><strong>{lotHistory.lots.filter(row => row.status === 'TERMINE' || row.complete).length}</strong></article>
-                  <article className="incomplete"><span>Incomplets</span><strong>{lotHistory.lots.filter(row => row.status === 'INCOMPLET').length}</strong></article>
-                  <article className="ok"><span>Pièces OK</span><strong>{lotHistory.lots.reduce((sum, row) => sum + Number(row.okCount || 0), 0)}</strong></article>
+                  <button type="button" className="douchage-kpi-card" aria-label="Afficher tous les lots"
+                    onClick={() => {
+                      const next = { ...filters, period: 'all', status: '', resultat: '', date: '', search: '' }
+                      setFilters(next); setActiveFilters(next); setLotIdFilter('')
+                    }}>
+                    <span>Lots</span><strong>{lotHistory.total}</strong>
+                  </button>
+                  <button type="button" className="douchage-kpi-card complete" aria-label="Afficher les lots complets"
+                    onClick={() => {
+                      const next = { ...filters, period: '', status: 'TERMINE', resultat: '' }
+                      setFilters(next); setActiveFilters(next); setLotIdFilter('')
+                    }}>
+                    <span>Complets</span><strong>{lotHistory.lots.filter(row => row.status === 'TERMINE' || row.complete).length}</strong>
+                  </button>
+                  <button type="button" className="douchage-kpi-card incomplete" aria-label="Afficher les lots incomplets"
+                    onClick={() => {
+                      const next = { ...filters, period: '', status: 'INCOMPLET', resultat: '' }
+                      setFilters(next); setActiveFilters(next); setLotIdFilter('')
+                    }}>
+                    <span>Incomplets</span><strong>{lotHistory.lots.filter(row => row.status === 'INCOMPLET').length}</strong>
+                  </button>
+                  <button type="button" className="douchage-kpi-card ok" aria-label="Afficher les lots avec pièces OK"
+                    onClick={() => {
+                      const next = { ...filters, period: '', status: '', resultat: 'OK' }
+                      setFilters(next); setActiveFilters(next); setLotIdFilter('')
+                    }}>
+                    <span>Pièces OK</span><strong>{lotHistory.lots.reduce((sum, row) => sum + Number(row.okCount || 0), 0)}</strong>
+                  </button>
                 </div>
                 <div className="douchage-history-results"><strong>{lotHistory.total}</strong> lot(s) trouvé(s)</div>
                 <div className="table-wrapper douchage-history-table"><table className="data-table">
