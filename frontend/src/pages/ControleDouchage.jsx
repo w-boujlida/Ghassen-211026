@@ -78,7 +78,7 @@ export default function ControleDouchage() {
   }, [])
 
   useEffect(() => {
-    if (tab !== 'history' || historyView !== 'lot') return
+    if (tab !== 'history') return
     let alive = true
     douchageApi.lotProjects().then(rows => { if (alive) setLotProjects(rows) })
       .catch(error => { if (alive) setError(errorMessage(error)) })
