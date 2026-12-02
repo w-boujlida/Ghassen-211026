@@ -92,7 +92,8 @@ async function setup(page, { role = 'admin', permission = 'write', failPrint = f
         const preparation = page.getByRole('dialog', { name: 'Préparer le lot de douchage', exact: true });
         await preparation.getByRole('button', { name: 'Annuler', exact: true }).click();
     }
-    await page.getByRole('button', { name: 'Historique impressions', exact: true }).click();
+    await page.getByRole('button', { name: 'Printer management', exact: true }).click();
+    await page.getByRole('button', { name: 'Historique des impressions', exact: true }).click();
     if (initialView === 'prints') {
         await page.locator('.douchage-print-history').getByRole('button', { name: 'Impressions réseau', exact: true }).click();
     }
@@ -189,7 +190,8 @@ test('finds print date and details, reprints on selected printer and reads the n
     await panel.screenshot({ path: testInfo.outputPath('historique-impressions.png') });
     await page.reload();
     await page.getByRole('dialog').getByRole('button', { name: 'Annuler', exact: true }).click();
-    await page.getByRole('button', { name: 'Historique impressions', exact: true }).click();
+    await page.getByRole('button', { name: 'Printer management', exact: true }).click();
+    await page.getByRole('button', { name: 'Historique des impressions', exact: true }).click();
     await page.locator('.douchage-print-history').getByRole('button', { name: 'Impressions réseau', exact: true }).click();
     await expect(page.locator('.douchage-print-history tbody tr')).toHaveCount(2);
 });

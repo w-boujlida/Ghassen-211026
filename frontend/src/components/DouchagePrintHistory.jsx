@@ -26,7 +26,7 @@ export default function DouchagePrintHistory({ canWrite, user, onPrintingChange 
   const [loadError, setLoadError] = useState('')
   const [notice, setNotice] = useState('')
   const inFlight = useRef(false)
-  const administrator = user?.role?.toUpperCase() === 'ADMIN'
+  const administrator = ['ADMIN', 'SUPERADMIN'].includes(user?.role?.toUpperCase())
 
   useEffect(() => {
     let alive = true

@@ -74,11 +74,12 @@ remplacees par la date du jour. Les lots partiellement repris restent incomplets
 Une nouvelle execution du meme fichier/onglet est sans effet. Aucun envoi vers
 une imprimante et aucune preparation de production ne sont effectues.
 
-### Historique des impressions de douchage
+### Printer management
 
-L'onglet **Historique impressions**, aussi accessible depuis **Gestion
-impression**, propose la recherche par lot, contenant S/M, PN, operateur,
-imprimante, date d'envoi (Africa/Tunis) et resultat, avec pagination et details.
+Le module unique **Printer management** regroupe la **Gestion des
+imprimantes** et l'**Historique des impressions**. Il propose la configuration
+des adresse IP, le test reseau, la recherche par lot, contenant S/M, PN,
+operateur, imprimante, date d'envoi (Africa/Tunis) et resultat, avec pagination et details.
 Chaque tentative affiche directement l'adresse IP et le resultat de l'envoi.
 La reimpression demande confirmation et permet de choisir une imprimante active.
 Un administrateur peut reimprimer le lot d'un autre operateur ; les autres

@@ -65,7 +65,7 @@ test('PDA route shows only Douchage and History', async ({ browser }) => {
   await expect(page.getByRole('button', { name: 'DOUCHAGE', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'HISTORIQUE', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Reporting', exact: true })).not.toBeVisible();
-  await expect(page.getByRole('button', { name: 'Gestion impression', exact: true })).not.toBeVisible();
+  await expect(page.getByRole('button', { name: 'Printer management', exact: true })).not.toBeVisible();
   await expect(page.getByRole('button', { name: 'Références / Import', exact: true })).not.toBeVisible();
 
   await expect(page.locator('#pda-pn')).not.toBeVisible();

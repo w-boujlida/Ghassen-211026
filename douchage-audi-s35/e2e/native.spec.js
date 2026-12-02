@@ -525,8 +525,8 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
         await expect(page.getByRole('heading', { name: 'Reporting de douchage', exact: true })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Télécharger le rapport PPT', exact: true })).toBeVisible();
         await expect(page.locator('.douchage-reporting-results')).toContainText('MÉLANGE');
-        await page.getByRole('button', { name: 'Gestion impression', exact: true }).click();
-        await expect(page.getByRole('heading', { name: 'Gestion impression', exact: true })).toBeVisible();
+        await page.getByRole('button', { name: 'Printer management', exact: true }).click();
+        await expect(page.getByRole('heading', { name: 'Printer management', exact: true })).toBeVisible();
         await expect(page.locator('.douchage-printer-card')).toHaveCount(3);
         await expect(page.getByRole('cell', { name: 'Kyocera 1060 - 1', exact: true })).toHaveCount(0);
         await expect(page.getByText('Kyocera 1060 - 1', { exact: true })).toBeVisible();

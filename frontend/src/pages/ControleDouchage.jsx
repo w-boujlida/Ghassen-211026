@@ -54,6 +54,7 @@ export default function ControleDouchage() {
   const [reporting, setReporting] = useState(null)
   const [printers, setPrinters] = useState([])
   const [historyView, setHistoryView] = useState('coiffe')
+  const [printerView, setPrinterView] = useState('management')
   const [lotIdFilter, setLotIdFilter] = useState('')
   const piece = useRef(null)
   const audio = useRef(null)
@@ -422,9 +423,9 @@ export default function ControleDouchage() {
       </div>
       <div className="content">
         <nav className="douchage-tabs" aria-label="Contrôle de douchage">
-          {[['scan', 'Douchage'], ['history', 'Historique'], ['reporting', 'Reporting'], ['print-history', 'Historique impressions'], ['printing', 'Gestion impression'], ['admin', 'Références / Import']].map(([key, label]) => (
+          {[['scan', 'Douchage'], ['history', 'Historique'], ['reporting', 'Reporting'], ['printing', 'Printer management'], ['admin', 'Références / Import']].map(([key, label]) => (
             <button key={key} className={`btn ${tab === key ? 'btn-primary' : 'btn-outline'}`}
-              disabled={busy} aria-pressed={tab === key} onClick={() => { setTab(key); setEditingLot(null); setError(''); setNotice('') }}>{label}</button>
+              disabled={busy} aria-pressed={tab === key} onClick={() => { setTab(key); setEditingLot(null); setPrinterView('management'); setError(''); setNotice('') }}>{label}</button>
           ))}
         </nav>
         {error && <div className="douchage-error" role="alert">{error}</div>}
@@ -667,66 +668,72 @@ export default function ControleDouchage() {
             ) : <p role="status">Chargement du reporting…</p>}
           </section>
         )}
-        {tab === 'print-history' && <DouchagePrintHistory canWrite={canWrite} user={user} onPrintingChange={setBusy} />}
         {tab === 'printing' && (
           <section className="card douchage-panel douchage-printing-panel">
             <div className="douchage-history-heading">
               <div>
-                <h3>Gestion impression</h3>
-                <p>Impression directe sur réseau par adresse IP uniquement. Port JetDirect 9100.</p>
+                <h3>Printer management</h3>
+                <p>Configuration des imprimantes, historique des envois réseau et réimpression.</p>
               </div>
               <span className="douchage-print-mode">Réseau local</span>
             </div>
-            <button type="button" className="btn btn-outline" onClick={() => setTab('print-history')}>
-              Voir l'historique des impressions / Réimprimer
-            </button>
-            <div className="douchage-printer-grid">
-              {printers.map(printer => (
-                <article key={printer.code} className="douchage-printer-card">
-                  <header>
-                    <div>
-                      <span className="douchage-printer-model">{printer.model === 'ZEBRA_ZD421' ? 'Zebra ZD 421' : 'Kyocera 1060'}</span>
-                      <h4>{printer.name}</h4>
-                    </div>
-                    <span className={`douchage-printer-status ${printer.enabled && printer.ipAddress ? 'ready' : 'off'}`}>
-                      {printer.enabled && printer.ipAddress ? 'PRÊTE' : 'NON CONFIGURÉE'}
-                    </span>
-                  </header>
-                  <label>Adresse IP
-                    <input className="form-input" value={printer.ipAddress || ''} inputMode="numeric"
-                      placeholder="192.168.1.100" maxLength={15}
-                      onChange={event => setPrinters(previous => previous.map(row =>
-                        row.code === printer.code ? { ...row, ipAddress: event.target.value } : row))} />
-                  </label>
-                  <label>Nom affiché
-                    <input className="form-input" value={printer.name} maxLength={100}
-                      onChange={event => setPrinters(previous => previous.map(row =>
-                        row.code === printer.code ? { ...row, name: event.target.value } : row))} />
-                  </label>
-                  <div className="douchage-printer-options">
-                    <label><input type="checkbox" checked={printer.enabled}
-                      onChange={event => setPrinters(previous => previous.map(row =>
-                        row.code === printer.code ? { ...row, enabled: event.target.checked } : row))} />
-                      Imprimante activée
-                    </label>
-                    <label><input type="radio" name="default-printer" checked={printer.defaultPrinter}
-                      onChange={() => setPrinters(previous => previous.map(row => ({
-                        ...row, defaultPrinter: row.code === printer.code,
-                      })))} />
-                      Par défaut
-                    </label>
-                  </div>
-                  <footer>
-                    <button type="button" className="btn btn-primary" disabled={busy}
-                      onClick={() => savePrinter(printer)}>Enregistrer</button>
-                    <button type="button" className="btn btn-outline"
-                      disabled={busy || !printer.enabled || !printer.ipAddress}
-                      onClick={() => testPrinter(printer.id)}>Tester l'imprimante</button>
-                  </footer>
-                </article>
-              ))}
-              {!printers.length && <p role="status">Chargement des imprimantes…</p>}
+            <div className="douchage-actions" role="group" aria-label="Sections de gestion des imprimantes">
+              <button type="button" className={`btn ${printerView === 'management' ? 'btn-primary' : 'btn-outline'}`}
+                disabled={busy} aria-pressed={printerView === 'management'} onClick={() => setPrinterView('management')}>Gestion des imprimantes</button>
+              <button type="button" className={`btn ${printerView === 'history' ? 'btn-primary' : 'btn-outline'}`}
+                disabled={busy} aria-pressed={printerView === 'history'} onClick={() => setPrinterView('history')}>Historique des impressions</button>
             </div>
+            {printerView === 'management' ? (
+              <div className="douchage-printer-grid">
+                {printers.map(printer => (
+                  <article key={printer.code} className="douchage-printer-card">
+                    <header>
+                      <div>
+                        <span className="douchage-printer-model">{printer.model === 'ZEBRA_ZD421' ? 'Zebra ZD 421' : 'Kyocera 1060'}</span>
+                        <h4>{printer.name}</h4>
+                      </div>
+                      <span className={`douchage-printer-status ${printer.enabled && printer.ipAddress ? 'ready' : 'off'}`}>
+                        {printer.enabled && printer.ipAddress ? 'PRÊTE' : 'NON CONFIGURÉE'}
+                      </span>
+                    </header>
+                    <label>Adresse IP
+                      <input className="form-input" value={printer.ipAddress || ''} inputMode="numeric"
+                        placeholder="192.168.1.100" maxLength={15}
+                        onChange={event => setPrinters(previous => previous.map(row =>
+                          row.code === printer.code ? { ...row, ipAddress: event.target.value } : row))} />
+                    </label>
+                    <label>Nom affiché
+                      <input className="form-input" value={printer.name} maxLength={100}
+                        onChange={event => setPrinters(previous => previous.map(row =>
+                          row.code === printer.code ? { ...row, name: event.target.value } : row))} />
+                    </label>
+                    <div className="douchage-printer-options">
+                      <label><input type="checkbox" checked={printer.enabled}
+                        onChange={event => setPrinters(previous => previous.map(row =>
+                          row.code === printer.code ? { ...row, enabled: event.target.checked } : row))} />
+                        Imprimante activée
+                      </label>
+                      <label><input type="radio" name="default-printer" checked={printer.defaultPrinter}
+                        onChange={() => setPrinters(previous => previous.map(row => ({
+                          ...row, defaultPrinter: row.code === printer.code,
+                        })))} />
+                        Par défaut
+                      </label>
+                    </div>
+                    <footer>
+                      <button type="button" className="btn btn-primary" disabled={busy}
+                        onClick={() => savePrinter(printer)}>Enregistrer</button>
+                      <button type="button" className="btn btn-outline"
+                        disabled={busy || !printer.enabled || !printer.ipAddress}
+                        onClick={() => testPrinter(printer.id)}>Tester l'imprimante</button>
+                    </footer>
+                  </article>
+                ))}
+                {!printers.length && <p role="status">Chargement des imprimantes…</p>}
+              </div>
+            ) : (
+              <DouchagePrintHistory canWrite={canWrite} user={user} onPrintingChange={setBusy} />
+            )}
           </section>
         )}
         {tab === 'admin' && (
