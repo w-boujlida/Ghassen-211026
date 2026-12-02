@@ -403,11 +403,16 @@ public class DouchageRepository {
 
     private record Filter(String sql, List<Object> args) {}
     private Filter filter(Long referenceId, LocalDate date, String result, Long lotId, String search) {
+        return filter(referenceId, date, result, lotId, search, null);
+    }
+
+    private Filter filter(Long referenceId, LocalDate date, String result, Long lotId, String search, String project) {
         if (result != null && !result.isBlank() && !Set.of("OK", "NOK", "MELANGE").contains(result)) throw new IllegalArgumentException("Resultat invalide.");
         StringBuilder sql = new StringBuilder(" FROM SYSTEM.DOUCHAGE_SCANS s JOIN SYSTEM.DOUCHAGE_LOTS l ON l.ID=s.LOT_ID WHERE 1=1");
         List<Object> args = new ArrayList<>();
         if (referenceId != null) { sql.append(" AND s.REFERENCE_ID=?"); args.add(referenceId); }
         if (lotId != null) { sql.append(" AND s.LOT_ID=?"); args.add(lotId); }
+        if (project != null && !project.isBlank()) { sql.append(" AND UPPER(NVL(l.PROJET,''))=UPPER(?)"); args.add(project.trim()); }
         if (search != null && !search.isBlank()) {
             sql.append(" AND (UPPER(s.PN_GALIA) LIKE UPPER(?) OR UPPER(s.SCAN_BRUT) LIKE UPPER(?) OR UPPER(s.CHAMP_TRAVAIL) LIKE UPPER(?) OR UPPER(s.OPERATEUR) LIKE UPPER(?) OR UPPER(NVL(l.NUMERO_CONTENANT,'')) LIKE UPPER(?) OR TO_CHAR(s.LOT_ID) LIKE ?)");
             String term = "%" + search.trim() + "%";
@@ -423,8 +428,12 @@ public class DouchageRepository {
     }
 
     public History history(Long referenceId, LocalDate date, String result, Long lotId, String search, int page) {
+        return history(referenceId, date, result, lotId, search, null, page);
+    }
+
+    public History history(Long referenceId, LocalDate date, String result, Long lotId, String search, String project, int page) {
         if (page < 1) throw new IllegalArgumentException("Page invalide.");
-        Filter filter = filter(referenceId, date, result, lotId, search);
+        Filter filter = filter(referenceId, date, result, lotId, search, project);
         long total = Objects.requireNonNull(db.queryForObject("SELECT COUNT(*)" + filter.sql(), Long.class, filter.args().toArray()));
         List<Object> args = new ArrayList<>(filter.args());
         args.add((page - 1L) * 50);
@@ -445,7 +454,12 @@ public class DouchageRepository {
     }
 
     public List<Scan> exportPage(Long referenceId, LocalDate date, String result, Long lotId, String search, long afterId) {
-        Filter filter = filter(referenceId, date, result, lotId, search);
+        return exportPage(referenceId, date, result, lotId, search, null, afterId);
+    }
+
+    public List<Scan> exportPage(Long referenceId, LocalDate date, String result, Long lotId, String search,
+                                 String project, long afterId) {
+        Filter filter = filter(referenceId, date, result, lotId, search, project);
         List<Object> args = new ArrayList<>(filter.args());
         args.add(afterId);
         return db.query("SELECT s.*,l.NUMERO_CONTENANT" + filter.sql() + " AND s.ID>? ORDER BY s.ID FETCH FIRST 500 ROWS ONLY", SCAN, args.toArray());

@@ -207,6 +207,14 @@ test('filters lot history immediately by project and reference', async ({ page }
     await expect(page.getByRole('row').filter({ hasText: '#701' })).toBeVisible();
 });
 
+test('shows project and reference filters in coiffe history too', async ({ page }) => {
+    await setup(page, { role: 'superadmin', lots: [emptyLot], initialView: 'lots' });
+    await page.getByRole('button', { name: 'Historique', exact: true }).click();
+    await page.getByRole('button', { name: 'Par coiffe / pièce', exact: true }).click();
+    await expect(page.getByRole('combobox', { name: 'Projet', exact: true })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Référence', exact: true })).toBeVisible();
+});
+
 test('operators and lots with NOK or MELANGE scans have no empty-lot actions', async ({ page }) => {
     await setup(page, { lots: [emptyLot], role: 'operator', initialView: 'lots' });
     await page.getByRole('button', { name: 'Historique', exact: true }).click();

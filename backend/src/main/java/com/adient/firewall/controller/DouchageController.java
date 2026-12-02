@@ -107,8 +107,9 @@ public class DouchageController {
                                        @RequestParam(required = false) String resultat,
                                        @RequestParam(required = false) Long lotId,
                                        @RequestParam(required = false) String search,
+                                       @RequestParam(required = false) String project,
                                        @RequestParam(defaultValue = "1") int page) {
-        return ApiResponse.ok(repo.history(referenceId, date, resultat, lotId, search, page));
+        return ApiResponse.ok(repo.history(referenceId, date, resultat, lotId, search, project, page));
     }
 
     @GetMapping("/historique/lots")
@@ -133,10 +134,11 @@ public class DouchageController {
                        @RequestParam(required = false) String resultat,
                        @RequestParam(required = false) Long lotId,
                        @RequestParam(required = false) String search,
+                       @RequestParam(required = false) String project,
                        HttpServletResponse response) throws IOException {
         response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
         response.setHeader("Content-Disposition", "attachment; filename=\"historique-douchage.xlsx\"");
-        excel.export(referenceId, date, resultat, lotId, search, response.getOutputStream());
+        excel.export(referenceId, date, resultat, lotId, search, project, response.getOutputStream());
     }
 
     @GetMapping("/historique/lots/export")

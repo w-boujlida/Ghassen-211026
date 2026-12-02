@@ -106,8 +106,13 @@ public class DouchageExcelService {
 
     public void export(Long referenceId, LocalDate date, String result, Long lotId, String search,
                        OutputStream output) throws IOException {
+        export(referenceId, date, result, lotId, search, null, output);
+    }
+
+    public void export(Long referenceId, LocalDate date, String result, Long lotId, String search,
+                       String project, OutputStream output) throws IOException {
         // Validate filters before writing any workbook bytes.
-        List<Scan> rows = repo.exportPage(referenceId, date, result, lotId, search, 0);
+        List<Scan> rows = repo.exportPage(referenceId, date, result, lotId, search, project, 0);
         try (SXSSFWorkbook workbook = new SXSSFWorkbook(100)) {
             String[] headers = {"ID", "PN GALIA", "Lot", "Scan brut", "Champ de travail", "Resultat",
                     "Date scan (Africa/Tunis)", "Date piece", "Operateur", "Contenant S/M"};
@@ -133,7 +138,7 @@ public class DouchageExcelService {
                     for (int i = 0; i < values.length; i++) row.createCell(i).setCellValue(values[i]);
                     after = scan.id();
                 }
-                rows = repo.exportPage(referenceId, date, result, lotId, search, after);
+                rows = repo.exportPage(referenceId, date, result, lotId, search, project, after);
             }
             workbook.write(output);
         }

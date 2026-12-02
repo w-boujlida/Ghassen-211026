@@ -532,12 +532,12 @@ export default function ControleDouchage() {
                 onChange={event => {
                   const next = { ...filters, referenceId: event.target.value }
                   setFilters(next)
-                  if (historyView === 'lot') setActiveFilters(next)
+                  setActiveFilters(next)
                 }}>
                 <option value="">Toutes les références</option>
                 {references.map(ref => <option key={ref.id} value={ref.id}>{ref.pnGalia}{ref.active ? '' : ' (archivée)'}</option>)}
               </select></label>
-              {historyView === 'lot' && <label>Projet<select className="form-select" value={filters.project}
+              <label>Projet<select className="form-select" value={filters.project}
                 onChange={event => {
                   const next = { ...filters, project: event.target.value }
                   setFilters(next)
@@ -545,7 +545,7 @@ export default function ControleDouchage() {
                 }}>
                 <option value="">Tous les projets</option>
                 {lotProjects.map(project => <option key={project} value={project}>{project}</option>)}
-              </select></label>}
+              </select></label>
               <label>{historyView === 'lot' ? 'Date préparation' : 'Date scan'}<input type="date" className="form-input" value={filters.date}
                 onChange={event => setFilters(previous => ({ ...previous, period: '', date: event.target.value }))} /></label>
               {historyView === 'lot' ? (
