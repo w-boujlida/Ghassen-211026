@@ -44,17 +44,17 @@ async function setup(page, { role = 'admin', permission = 'write', failPrint = f
             const entries = search === 'introuvable' ? [] : state.entries;
             return reply({ entries, total: entries.length, page: 1, totalPages: 1 });
         }
-        if (path === '/api/douchage/historique/lots') return reply({
-            lots: (state.lots || [{
+        if (path === '/api/douchage/historique/lots') {
+            const filteredLots = (state.lots || [{
                 id: 228, pnGalia: original.pnGalia, numeroContenant: original.numeroContenant,
                 quantite: 22, avancement: 22, operateur: excelLot ? 'IMPORT_EXCEL_DATE_PIECE' : '4944', projet: excelLot ? null : 'AUDI', ligne: 'S35',
                 version: 'V1', createdAt: '2026-11-30T10:00:00', lastScanAt: original.validationAt,
                 complete: true, status: 'TERMINE',
             }]).filter(lot => url.searchParams.get('status') !== 'VIDE'
                 || (lot.status !== 'TERMINE' && (lot.okCount || 0) === 0
-                    && (lot.nokCount || 0) === 0 && (lot.melangeCount || 0) === 0)),
-            total: state.lots?.length ?? 1, page: 1, totalPages: 1,
-        });
+                    && (lot.nokCount || 0) === 0 && (lot.melangeCount || 0) === 0));
+            return reply({ lots: filteredLots, total: filteredLots.length, page: 1, totalPages: 1 });
+        }
         if (/^\/api\/douchage\/lots\/\d+\/empty$/.test(path) && request.method() === 'PUT') {
             const id = Number(path.split('/')[4]);
             const body = request.postDataJSON();
@@ -138,7 +138,6 @@ test('offers a dedicated zero-scan lot filter for superadmin', async ({ page }) 
     await page.getByRole('button', { name: 'Historique', exact: true }).click();
     await page.getByRole('button', { name: 'Par lot P / Q / S/M', exact: true }).click();
     await page.getByRole('button', { name: 'Lots à 0 scan', exact: true }).click();
-    await page.getByRole('button', { name: 'Rechercher', exact: true }).click();
     await expect(page.getByRole('row').filter({ hasText: '#700' })).toContainText('Modifier');
     await expect(page.getByRole('row').filter({ hasText: '#700' })).toContainText('Archiver');
     await expect(page.getByRole('row').filter({ hasText: '#701' })).toHaveCount(0);

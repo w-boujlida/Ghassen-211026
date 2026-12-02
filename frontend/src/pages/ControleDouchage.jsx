@@ -503,7 +503,12 @@ export default function ControleDouchage() {
                 <button type="button" className={filters.period === 'today' ? 'active' : ''} onClick={() => setFilters(previous => ({ ...previous, period: 'today', date: tunisDateIso(0) }))}>Aujourd'hui</button>
                 <button type="button" className={filters.period === 'yesterday' ? 'active' : ''} onClick={() => setFilters(previous => ({ ...previous, period: 'yesterday', date: tunisDateIso(-1) }))}>Hier</button>
                 {historyView === 'lot' && <button type="button" className={filters.status === 'VIDE' ? 'active' : ''}
-                  onClick={() => setFilters(previous => ({ ...previous, period: '', status: 'VIDE' }))}>Lots à 0 scan</button>}
+                  onClick={() => {
+                    const next = { ...filters, period: '', status: 'VIDE' }
+                    setFilters(next)
+                    setActiveFilters(next)
+                    setLotIdFilter('')
+                  }}>Lots à 0 scan</button>}
               </div>
             </div>
             <form className="douchage-filters douchage-history-filters" onSubmit={event => { event.preventDefault(); setActiveFilters({ ...filters }) }}>
