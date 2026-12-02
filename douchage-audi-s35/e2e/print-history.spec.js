@@ -45,12 +45,15 @@ async function setup(page, { role = 'admin', permission = 'write', failPrint = f
             return reply({ entries, total: entries.length, page: 1, totalPages: 1 });
         }
         if (path === '/api/douchage/historique/lots') return reply({
-            lots: state.lots || [{
+            lots: (state.lots || [{
                 id: 228, pnGalia: original.pnGalia, numeroContenant: original.numeroContenant,
                 quantite: 22, avancement: 22, operateur: excelLot ? 'IMPORT_EXCEL_DATE_PIECE' : '4944', projet: excelLot ? null : 'AUDI', ligne: 'S35',
                 version: 'V1', createdAt: '2026-11-30T10:00:00', lastScanAt: original.validationAt,
                 complete: true, status: 'TERMINE',
-            }], total: state.lots?.length ?? 1, page: 1, totalPages: 1,
+            }]).filter(lot => url.searchParams.get('status') !== 'VIDE'
+                || (lot.status !== 'TERMINE' && (lot.okCount || 0) === 0
+                    && (lot.nokCount || 0) === 0 && (lot.melangeCount || 0) === 0)),
+            total: state.lots?.length ?? 1, page: 1, totalPages: 1,
         });
         if (/^\/api\/douchage\/lots\/\d+\/empty$/.test(path) && request.method() === 'PUT') {
             const id = Number(path.split('/')[4]);
@@ -124,6 +127,22 @@ test('superadmin edits and archives an empty lot and refreshes the history', asy
     await page.getByRole('button', { name: 'Archiver', exact: true }).click();
     await expect(page.getByRole('row').filter({ hasText: '#700' })).toHaveCount(0);
     expect(state.archives).toEqual([700]);
+});
+
+test('offers a dedicated zero-scan lot filter for superadmin', async ({ page }) => {
+    await setup(page, { role: 'superadmin', lots: [
+        emptyLot,
+        { ...emptyLot, id: 701, nokCount: 1, status: 'INCOMPLET' },
+        { ...emptyLot, id: 702, status: 'TERMINE', okCount: 1, avancement: 1, complete: true },
+    ], initialView: 'lots' });
+    await page.getByRole('button', { name: 'Historique', exact: true }).click();
+    await page.getByRole('button', { name: 'Par lot P / Q / S/M', exact: true }).click();
+    await page.getByRole('button', { name: 'Lots à 0 scan', exact: true }).click();
+    await page.getByRole('button', { name: 'Rechercher', exact: true }).click();
+    await expect(page.getByRole('row').filter({ hasText: '#700' })).toContainText('Modifier');
+    await expect(page.getByRole('row').filter({ hasText: '#700' })).toContainText('Archiver');
+    await expect(page.getByRole('row').filter({ hasText: '#701' })).toHaveCount(0);
+    await expect(page.getByRole('row').filter({ hasText: '#702' })).toHaveCount(0);
 });
 
 test('operators and lots with NOK or MELANGE scans have no empty-lot actions', async ({ page }) => {

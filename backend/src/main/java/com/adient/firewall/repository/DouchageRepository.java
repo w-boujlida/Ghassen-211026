@@ -471,11 +471,16 @@ public class DouchageRepository {
         }
         if (status != null && !status.isBlank()) {
             String normalized = status.trim().toUpperCase(Locale.ROOT);
-            if (!Set.of("EN_COURS", "INCOMPLET", "TERMINE").contains(normalized)) {
+            if (!Set.of("EN_COURS", "INCOMPLET", "TERMINE", "VIDE").contains(normalized)) {
                 throw new IllegalArgumentException("Etat du lot invalide.");
             }
-            sql.append(" AND NVL(l.STATUT,'EN_COURS')=?");
-            args.add(normalized);
+            if ("VIDE".equals(normalized)) {
+                sql.append(" AND NVL(l.STATUT,'EN_COURS')!='TERMINE'");
+                sql.append(" AND NOT EXISTS (SELECT 1 FROM SYSTEM.DOUCHAGE_SCANS s WHERE s.LOT_ID=l.ID)");
+            } else {
+                sql.append(" AND NVL(l.STATUT,'EN_COURS')=?");
+                args.add(normalized);
+            }
         }
         if (search != null && !search.isBlank()) {
             sql.append(" AND (UPPER(r.PN_GALIA) LIKE UPPER(?) OR UPPER(NVL(l.NUMERO_CONTENANT,'')) LIKE UPPER(?) OR UPPER(l.OPERATEUR) LIKE UPPER(?) OR UPPER(NVL(l.PROJET,'')) LIKE UPPER(?) OR UPPER(NVL(l.LIGNE,'')) LIKE UPPER(?) OR UPPER(NVL(l.VERSION,'')) LIKE UPPER(?) OR TO_CHAR(l.ID) LIKE ?)");

@@ -502,6 +502,8 @@ export default function ControleDouchage() {
                 <button type="button" className={filters.period === 'all' ? 'active' : ''} onClick={() => setFilters(previous => ({ ...previous, period: 'all', date: '' }))}>Toutes dates</button>
                 <button type="button" className={filters.period === 'today' ? 'active' : ''} onClick={() => setFilters(previous => ({ ...previous, period: 'today', date: tunisDateIso(0) }))}>Aujourd'hui</button>
                 <button type="button" className={filters.period === 'yesterday' ? 'active' : ''} onClick={() => setFilters(previous => ({ ...previous, period: 'yesterday', date: tunisDateIso(-1) }))}>Hier</button>
+                {historyView === 'lot' && <button type="button" className={filters.status === 'VIDE' ? 'active' : ''}
+                  onClick={() => setFilters(previous => ({ ...previous, period: '', status: 'VIDE' }))}>Lots à 0 scan</button>}
               </div>
             </div>
             <form className="douchage-filters douchage-history-filters" onSubmit={event => { event.preventDefault(); setActiveFilters({ ...filters }) }}>
@@ -519,7 +521,7 @@ export default function ControleDouchage() {
               {historyView === 'lot' ? (
                 <label>État<select className="form-select" value={filters.status}
                   onChange={event => setFilters(previous => ({ ...previous, status: event.target.value }))}>
-                  <option value="">Tous les états</option><option value="TERMINE">Complet</option><option value="INCOMPLET">Incomplet</option><option value="EN_COURS">En cours</option>
+                  <option value="">Tous les états</option><option value="VIDE">Lots à 0 scan</option><option value="TERMINE">Complet</option><option value="INCOMPLET">Incomplet</option><option value="EN_COURS">En cours</option>
                 </select></label>
               ) : (
                 <label>Résultat<select className="form-select" value={filters.resultat}
