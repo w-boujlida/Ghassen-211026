@@ -38,5 +38,9 @@ class DeliberaScanRulesTest {
                 "{\"length\":26.5,\"prefix\":\"\",\"suffix\":\"\"}", ScanRule.class));
         assertEquals(26, new ObjectMapper().readValue(
                 "{\"length\":26,\"prefix\":\"00\",\"suffix\":\"A\"}", ScanRule.class).length());
+        assertEquals(26, new ObjectMapper().readValue(
+                "[{\"length\":26,\"prefix\":\"11235807K705\",\"suffix\":\"\",\"fixedPosition\":null,"
+                        + "\"fixedValue\":\"\",\"uniqueFrom\":null,\"uniqueTo\":null,\"allowDuplicates\":false}]",
+                new com.fasterxml.jackson.core.type.TypeReference<List<ScanRule>>() {}).get(0).length());
     }
 }
