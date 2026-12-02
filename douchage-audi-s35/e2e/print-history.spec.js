@@ -29,7 +29,10 @@ async function setup(page, { role = 'admin', permission = 'write', failPrint = f
         const url = new URL(request.url());
         const path = url.pathname;
         const reply = data => route.fulfill({ json: { success: true, data } });
-        if (path === '/api/douchage/references') return reply([]);
+        if (path === '/api/douchage/references') return reply([
+            { id: 1, pnGalia: original.pnGalia, champTravail: '112584333Q01', quantite: 22, active: true },
+        ]);
+        if (path === '/api/douchage/historique/lots/projects') return reply(['AUDI', 'SK316_7']);
         if (path === '/api/douchage/historique') return reply({ scans: [], total: 0, page: 1, totalPages: 1 });
         if (path === '/api/auth/my-permissions') return reply({ douchage: permission });
         if (path.startsWith('/api/notifications')) return reply({ count: 0, unreadCount: 0, notifications: [] });
@@ -53,6 +56,10 @@ async function setup(page, { role = 'admin', permission = 'write', failPrint = f
             }]).filter(lot => {
                 const status = url.searchParams.get('status');
                 const result = url.searchParams.get('resultat');
+                const project = url.searchParams.get('project');
+                const referenceId = url.searchParams.get('referenceId');
+                if (project && String(lot.projet || '').toUpperCase() !== project.toUpperCase()) return false;
+                if (referenceId && String(lot.referenceId) !== referenceId) return false;
                 if (status === 'VIDE') return lot.status !== 'TERMINE' && (lot.okCount || 0) === 0
                     && (lot.nokCount || 0) === 0 && (lot.melangeCount || 0) === 0;
                 if (status === 'TERMINE') return lot.status === 'TERMINE' || lot.complete;
@@ -177,6 +184,27 @@ test('makes lot KPI cards immediately filter the history', async ({ page }) => {
     await expect(page.getByRole('row').filter({ hasText: '#700' })).toBeVisible();
     await expect(page.getByRole('row').filter({ hasText: '#701' })).toBeVisible();
     await expect(page.getByRole('row').filter({ hasText: '#702' })).toBeVisible();
+});
+
+test('filters lot history immediately by project and reference', async ({ page }) => {
+    await setup(page, { role: 'superadmin', lots: [
+        { ...emptyLot, id: 700, referenceId: 1, projet: 'AUDI' },
+        { ...emptyLot, id: 701, referenceId: 2, projet: 'SK316_7', pnGalia: 'P999999999999' },
+    ], initialView: 'lots' });
+    await page.getByRole('button', { name: 'Historique', exact: true }).click();
+    await page.getByRole('button', { name: 'Par lot P / Q / S/M', exact: true }).click();
+
+    await page.getByRole('combobox', { name: 'Projet', exact: true }).selectOption('AUDI');
+    await expect(page.getByRole('row').filter({ hasText: '#700' })).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: '#701' })).toHaveCount(0);
+
+    await page.getByRole('combobox', { name: 'Référence', exact: true }).selectOption('1');
+    await expect(page.getByRole('row').filter({ hasText: '#700' })).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: '#701' })).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Réinitialiser', exact: true }).click();
+    await expect(page.getByRole('row').filter({ hasText: '#700' })).toBeVisible();
+    await expect(page.getByRole('row').filter({ hasText: '#701' })).toBeVisible();
 });
 
 test('operators and lots with NOK or MELANGE scans have no empty-lot actions', async ({ page }) => {

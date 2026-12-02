@@ -46,8 +46,9 @@ export default function ControleDouchage() {
   const [filename, setFilename] = useState('')
   const [file, setFile] = useState(null)
   const [report, setReport] = useState(null)
-  const [filters, setFilters] = useState({ referenceId: '', date: '', resultat: '', status: '', search: '', period: 'all' })
-  const [activeFilters, setActiveFilters] = useState({ referenceId: '', date: '', resultat: '', status: '', search: '', period: 'all' })
+  const [filters, setFilters] = useState({ referenceId: '', project: '', date: '', resultat: '', status: '', search: '', period: 'all' })
+  const [activeFilters, setActiveFilters] = useState({ referenceId: '', project: '', date: '', resultat: '', status: '', search: '', period: 'all' })
+  const [lotProjects, setLotProjects] = useState([])
   const [history, setHistory] = useState({ scans: [], total: 0, page: 1, totalPages: 1 })
   const [lotHistory, setLotHistory] = useState({ lots: [], total: 0, page: 1, totalPages: 1 })
   const [editingLot, setEditingLot] = useState(null)
@@ -77,10 +78,19 @@ export default function ControleDouchage() {
   }, [])
 
   useEffect(() => {
+    if (tab !== 'history' || historyView !== 'lot') return
+    let alive = true
+    douchageApi.lotProjects().then(rows => { if (alive) setLotProjects(rows) })
+      .catch(error => { if (alive) setError(errorMessage(error)) })
+    return () => { alive = false }
+  }, [tab, historyView])
+
+  useEffect(() => {
     if (tab !== 'history') return
     let alive = true
     const params = {
       referenceId: activeFilters.referenceId || undefined,
+      project: activeFilters.project || undefined,
       date: activeFilters.date || undefined,
       resultat: activeFilters.resultat || undefined,
       status: activeFilters.status || undefined,
@@ -300,6 +310,7 @@ export default function ControleDouchage() {
     await action(async () => {
       const params = {
         referenceId: activeFilters.referenceId || undefined,
+        project: activeFilters.project || undefined,
         date: activeFilters.date || undefined,
         resultat: activeFilters.resultat || undefined,
         status: activeFilters.status || undefined,
@@ -340,6 +351,7 @@ export default function ControleDouchage() {
     const params = {
       referenceId: activeFilters.referenceId || undefined, date: activeFilters.date || undefined,
       resultat: activeFilters.resultat || undefined, status: activeFilters.status || undefined,
+      project: activeFilters.project || undefined,
       search: activeFilters.search || undefined,
     }
     let rows = await douchageApi.lotHistory({ ...params, page: lotHistory.page })
@@ -517,10 +529,23 @@ export default function ControleDouchage() {
                   onChange={event => setFilters(previous => ({ ...previous, search: event.target.value }))} />
               </label>
               <label>Référence<select className="form-select" value={filters.referenceId}
-                onChange={event => setFilters(previous => ({ ...previous, referenceId: event.target.value }))}>
+                onChange={event => {
+                  const next = { ...filters, referenceId: event.target.value }
+                  setFilters(next)
+                  if (historyView === 'lot') setActiveFilters(next)
+                }}>
                 <option value="">Toutes les références</option>
                 {references.map(ref => <option key={ref.id} value={ref.id}>{ref.pnGalia}{ref.active ? '' : ' (archivée)'}</option>)}
               </select></label>
+              {historyView === 'lot' && <label>Projet<select className="form-select" value={filters.project}
+                onChange={event => {
+                  const next = { ...filters, project: event.target.value }
+                  setFilters(next)
+                  setActiveFilters(next)
+                }}>
+                <option value="">Tous les projets</option>
+                {lotProjects.map(project => <option key={project} value={project}>{project}</option>)}
+              </select></label>}
               <label>{historyView === 'lot' ? 'Date préparation' : 'Date scan'}<input type="date" className="form-input" value={filters.date}
                 onChange={event => setFilters(previous => ({ ...previous, period: '', date: event.target.value }))} /></label>
               {historyView === 'lot' ? (
@@ -537,7 +562,7 @@ export default function ControleDouchage() {
               <div className="douchage-filter-actions">
                 <button type="submit" className="btn btn-primary" disabled={busy}>Rechercher</button>
                 <button type="button" className="btn btn-outline" disabled={busy} onClick={() => {
-                  const cleared = { referenceId: '', date: '', resultat: '', status: '', search: '', period: 'all' }
+                  const cleared = { referenceId: '', project: '', date: '', resultat: '', status: '', search: '', period: 'all' }
                   setFilters(cleared); setActiveFilters(cleared); setLotIdFilter('')
                 }}>Réinitialiser</button>
               </div>
@@ -606,6 +631,7 @@ export default function ControleDouchage() {
                   onPage={page => action(async () => setLotHistory(await douchageApi.lotHistory({
                     referenceId: activeFilters.referenceId || undefined, date: activeFilters.date || undefined,
                     resultat: activeFilters.resultat || undefined, status: activeFilters.status || undefined,
+                    project: activeFilters.project || undefined,
                     search: activeFilters.search || undefined, page,
                   })))} />
               </>

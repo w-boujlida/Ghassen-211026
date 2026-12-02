@@ -455,7 +455,8 @@ public class DouchageRepository {
         return exportPage(referenceId, date, result, null, afterId);
     }
 
-    private String lotHistoryFilter(Long referenceId, LocalDate date, String result, String status, String search, List<Object> args) {
+    private String lotHistoryFilter(Long referenceId, LocalDate date, String result, String status, String search,
+                                    String project, List<Object> args) {
         if (result != null && !result.isBlank() && !Set.of("OK", "NOK", "MELANGE").contains(result)) {
             throw new IllegalArgumentException("Resultat invalide.");
         }
@@ -463,6 +464,10 @@ public class DouchageRepository {
         if (referenceId != null) {
             sql.append(" AND l.REFERENCE_ID=?");
             args.add(referenceId);
+        }
+        if (project != null && !project.isBlank()) {
+            sql.append(" AND UPPER(NVL(l.PROJET,''))=UPPER(?)");
+            args.add(project.trim());
         }
         if (date != null) {
             sql.append(" AND l.CREATED_AT>=? AND l.CREATED_AT<?");
@@ -512,10 +517,24 @@ public class DouchageRepository {
                 status);
     };
 
+    public List<String> lotProjects() {
+        return db.queryForList("""
+                SELECT DISTINCT UPPER(TRIM(l.PROJET))
+                FROM SYSTEM.DOUCHAGE_LOTS l
+                WHERE l.PROJET IS NOT NULL AND TRIM(l.PROJET) IS NOT NULL
+                ORDER BY UPPER(TRIM(l.PROJET))
+                """, String.class);
+    }
+
     public LotHistoryPage lotHistory(Long referenceId, LocalDate date, String result, String status, String search, int page) {
+        return lotHistory(referenceId, date, result, status, search, null, page);
+    }
+
+    public LotHistoryPage lotHistory(Long referenceId, LocalDate date, String result, String status, String search,
+                                     String project, int page) {
         if (page < 1) throw new IllegalArgumentException("Page invalide.");
         List<Object> filterArgs = new ArrayList<>();
-        String filter = lotHistoryFilter(referenceId, date, result, status, search, filterArgs);
+        String filter = lotHistoryFilter(referenceId, date, result, status, search, project, filterArgs);
         long total = Objects.requireNonNull(db.queryForObject("SELECT COUNT(*)" + filter, Long.class, filterArgs.toArray()));
         List<Object> args = new ArrayList<>(filterArgs);
         args.add((page - 1L) * 50);
@@ -583,8 +602,13 @@ public class DouchageRepository {
     }
 
     public List<LotHistory> exportLots(Long referenceId, LocalDate date, String result, String status, String search) {
+        return exportLots(referenceId, date, result, status, search, null);
+    }
+
+    public List<LotHistory> exportLots(Long referenceId, LocalDate date, String result, String status, String search,
+                                       String project) {
         List<Object> args = new ArrayList<>();
-        String filter = lotHistoryFilter(referenceId, date, result, status, search, args);
+        String filter = lotHistoryFilter(referenceId, date, result, status, search, project, args);
         String select = """
                 SELECT l.ID,l.REFERENCE_ID,r.PN_GALIA,l.QUANTITE,l.OPERATEUR,l.PROJET,l.LIGNE,l.VERSION,
                        l.NUMERO_CONTENANT,l.CREATED_AT,NVL(l.STATUT,'EN_COURS') AS STATUT,

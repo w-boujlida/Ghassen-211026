@@ -149,7 +149,12 @@ public class DouchageExcelService {
 
     public void exportLots(Long referenceId, LocalDate date, String result, String status, String search,
                            OutputStream output) throws IOException {
-        List<LotHistory> rows = repo.exportLots(referenceId, date, result, status, search);
+        exportLots(referenceId, date, result, status, search, null, output);
+    }
+
+    public void exportLots(Long referenceId, LocalDate date, String result, String status, String search,
+                           String project, OutputStream output) throws IOException {
+        List<LotHistory> rows = repo.exportLots(referenceId, date, result, status, search, project);
         try (SXSSFWorkbook workbook = new SXSSFWorkbook(100)) {
             String[] headers = {"Lot", "PN GALIA", "Quantite Q", "Coiffes OK", "Coiffes NOK", "Melange",
                     "Avancement", "Etat", "Contenant S/M", "Projet", "Ligne", "Version",
