@@ -105,8 +105,8 @@ const emptyLot = {
     projet: 'AUDI', ligne: 'S35', version: 'V1', status: 'EN_COURS', complete: false,
 };
 
-test('admin edits and archives an empty lot and refreshes the history', async ({ page }) => {
-    const state = await setup(page, { lots: [emptyLot], initialView: 'lots' });
+test('superadmin edits and archives an empty lot and refreshes the history', async ({ page }) => {
+    const state = await setup(page, { lots: [emptyLot], role: 'superadmin', initialView: 'lots' });
     await page.getByRole('button', { name: 'Historique', exact: true }).click();
     await page.getByRole('button', { name: 'Par lot P / Q / S/M', exact: true }).click();
     await page.getByRole('button', { name: 'Modifier', exact: true }).click();

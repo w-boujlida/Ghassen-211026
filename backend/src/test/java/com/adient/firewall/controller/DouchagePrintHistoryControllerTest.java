@@ -77,6 +77,13 @@ class DouchagePrintHistoryControllerTest {
             controller.archiveEmptyLot(2, request.expected(), admin);
             verify(service).updateEmptyLot(2, request, "admin");
             verify(service).archiveEmptyLot(2, request.expected(), "admin");
+            var superadmin = new UsernamePasswordAuthenticationToken("superadmin", "",
+                    List.of(new SimpleGrantedAuthority("ROLE_SUPERADMIN")));
+            SecurityContextHolder.getContext().setAuthentication(superadmin);
+            controller.updateEmptyLot(2, request, superadmin);
+            controller.archiveEmptyLot(2, request.expected(), superadmin);
+            verify(service).updateEmptyLot(2, request, "superadmin");
+            verify(service).archiveEmptyLot(2, request.expected(), "superadmin");
         } finally {
             SecurityContextHolder.clearContext();
         }
@@ -97,12 +104,14 @@ class DouchagePrintHistoryControllerTest {
         when(history.latestForLots(List.of(7L, 9L))).thenReturn(List.of());
         mvc.perform(get("/api/douchage/impressions/derniers").param("lotIds", "7,9"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data").isArray());
-        for (String role : List.of("ADMIN", "OPERATOR")) {
+        for (String role : List.of("ADMIN", "SUPERADMIN", "OPERATOR")) {
+            clearInvocations(print);
             var auth = new UsernamePasswordAuthenticationToken("actor", "",
                     List.of(new SimpleGrantedAuthority("ROLE_" + role)));
             mvc.perform(post("/api/douchage/lots/7/print").param("printerId", "2").principal(auth))
                     .andExpect(status().isOk());
-            verify(print).printLot(7, 2L, "actor", role.equals("ADMIN"));
+            boolean administrator = role.equals("ADMIN") || role.equals("SUPERADMIN");
+            verify(print).printLot(7, 2L, "actor", administrator);
         }
     }
 }

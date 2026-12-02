@@ -71,14 +71,14 @@ public class DouchageController {
     }
 
     @PutMapping("/lots/{id}/empty")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','SUPERADMIN')")
     public ApiResponse<LotView> updateEmptyLot(@PathVariable long id, @Valid @RequestBody EmptyLotUpdate request,
                                                 Authentication authentication) {
         return ApiResponse.ok(service.updateEmptyLot(id, request, authentication.getName()));
     }
 
     @PostMapping("/lots/{id}/archive")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('ADMIN','SUPERADMIN')")
     public ApiResponse<Void> archiveEmptyLot(@PathVariable long id, @Valid @RequestBody EmptyLotExpectation expected,
                                               Authentication authentication) {
         service.archiveEmptyLot(id, expected, authentication.getName());
@@ -198,7 +198,8 @@ public class DouchageController {
     }
 
     private boolean isAdmin(Authentication authentication) {
-        return authentication.getAuthorities().stream().anyMatch(role -> "ROLE_ADMIN".equals(role.getAuthority()));
+        return authentication.getAuthorities().stream().anyMatch(role ->
+                "ROLE_ADMIN".equals(role.getAuthority()) || "ROLE_SUPERADMIN".equals(role.getAuthority()));
     }
 
     @GetMapping("/files")

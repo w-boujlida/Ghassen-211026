@@ -60,7 +60,7 @@ export default function ControleDouchage() {
   const inFlight = useRef(false)
   const autoAttempt = useRef(null)
   const activeReferences = references.filter(ref => ref.active)
-  const administrator = user?.role?.toUpperCase() === 'ADMIN'
+  const administrator = ['ADMIN', 'SUPERADMIN'].includes(user?.role?.toUpperCase())
 
   async function loadReferences() {
     const rows = await douchageApi.references(true)

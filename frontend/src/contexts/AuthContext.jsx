@@ -46,7 +46,7 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (!token || !user) { setPermissions(null); return }
     const role = (user?.role || '').toLowerCase()
-    if (role === 'admin') {
+    if (role === 'admin' || role === 'superadmin') {
       // Admin has full access — no need to query
       setPermissions(null)
       return
@@ -67,7 +67,7 @@ export function AuthProvider({ children }) {
   const roleValue = (user?.role || '').toLowerCase()
 
   // ── Role checks (support old + new names) ─────────────────────────────────
-  const isAdmin        = roleValue === 'admin'
+  const isAdmin        = roleValue === 'admin' || roleValue === 'superadmin'
   const isSuperviseur  = roleValue === 'superviseur'  || roleValue === 'supervisor'
   const isOperateur    = roleValue === 'operateur'    || roleValue === 'operator'
   const isResOperateur = roleValue === 'res_operateur' || roleValue === 'operator_manager'
