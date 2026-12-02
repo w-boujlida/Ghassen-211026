@@ -91,7 +91,7 @@ export default function ControleDouchagePda() {
     await action(async () => {
       let response
       try {
-        response = await douchageApi.scan(lot.id, scan)
+        response = await douchageApi.scan(lot, scan)
       } catch (error) {
         throw new Error((error.response?.data?.error || error.message || "Échec du scan") + ' Le scan est conservé.')
       }

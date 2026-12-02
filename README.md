@@ -24,10 +24,96 @@ commune a Firewall, CSL et Délibéra.
 - Historique filtrable/exportable, gestion des références, étiquette A5 portrait
   et validation serveur du carton complet.
 - Les droits sont gérés par la matrice de permissions sous la clé `douchage`.
+- Dans **Historique > Par lot**, un administrateur peut modifier ou archiver un
+  lot non terminé sans aucun scan (y compris NOK et MELANGE). Le PN et le
+  contexte doivent exister dans le catalogue ; le S/M reste unique. Un lot
+  modifié passe en incomplet et doit être repris avant tout nouveau scan.
+  Après modification, les anciens écrans doivent être actualisés ; un scan
+  portant l'ancien contexte est refusé même après reprise du lot.
+  Les lots liés à une tentative d'impression ou à des données empêchant leur
+  archivage sont refusés. L'archivage retire le lot actif et libère son S/M ;
+  les anciennes valeurs, l'acteur et la date sont conservés dans
+  `SYSTEM.DOUCHAGE_EMPTY_LOT_AUDIT`, avec les nouvelles valeurs en cas de
+  modification, dans la même transaction.
 
 Placer les classeurs Excel dans `douchage-audi-s35/import`; le dossier est
 monté en lecture seule dans le backend. Voir aussi les tests du module sous
 `backend/src/test/java/com/adient/firewall/.../Douchage*`.
+
+### Reprise ponctuelle de l'historique Excel
+
+`tools/import-douchage-history.cjs` prepare la reprise des six classeurs Audi
+selectionnes dans le script, sans changer l'import habituel des references.
+Il utilise la dependance XLSX deja installee dans le frontend.
+
+```powershell
+node --test tools\import-douchage-history.test.cjs
+node tools\import-douchage-history.cjs "C:\dossier Excel" "C:\sortie\simulation"
+```
+
+Le JSON produit conserve la provenance et les lignes exclues ; le SQL destine
+a SQL*Plus termine par `ROLLBACK` par defaut. Verifier ce resultat et une
+sauvegarde Oracle avant de regenerer avec `--commit` puis executer le SQL.
+La simulation peut creer la table additive `SYSTEM.DOUCHAGE_EXCEL_IMPORTS`,
+mais ne conserve aucun lot, scan ou enregistrement d'import.
+
+Politique de date specifique a cette reprise : suffixe code-barres `ddMMyy`,
+jour strictement valide, conserve comme `DATE_PIECE` et comme date historique
+`DATE_SCAN` a minuit. La date du lot est la premiere date piece du classeur
+pour ce lot. **Ce ne sont pas les dates/heures reelles du controle**.
+L'operateur est le marqueur `IMPORT_EXCEL_DATE_PIECE`, pas une personne.
+La table d'import conserve le fichier, son SHA-256, l'onglet et l'instant reel
+de l'import. Les sources originales et le JSON doivent etre archives en prive.
+
+Les scans deja presents pour le meme PN, sans distinction de casse, sont
+comptes comme doublons, jamais deplaces ou recopies. Les references existantes
+ne sont pas modifiees. Un contenant deja utilise avec de nouveaux scans,
+un PN ambigu, un nombre de pieces OK uniques superieur a Q, ou une feuille
+invalide necessitent une verification manuelle. Les dates absentes ne sont pas
+remplacees par la date du jour. Les lots partiellement repris restent incomplets.
+Une nouvelle execution du meme fichier/onglet est sans effet. Aucun envoi vers
+une imprimante et aucune preparation de production ne sont effectues.
+
+### Historique des impressions de douchage
+
+L'onglet **Historique impressions**, aussi accessible depuis **Gestion
+impression**, propose la recherche par lot, contenant S/M, PN, operateur,
+imprimante, date d'envoi (Africa/Tunis) et resultat, avec pagination et details.
+Chaque tentative affiche directement l'adresse IP et le resultat de l'envoi.
+La reimpression demande confirmation et permet de choisir une imprimante active.
+Un administrateur peut reimprimer le lot d'un autre operateur ; les autres
+comptes conservent la restriction aux lots dont ils sont proprietaires et les
+permissions `douchage` existantes restent applicables.
+
+Les tentatives d'envoi d'etiquettes reseau sont conservees dans une table
+additive `SYSTEM.DOUCHAGE_PRINT_HISTORY`, avec un instantane du lot, de
+l'imprimante et du compte qui demande l'envoi. Le journal est valide avant
+l'ouverture de la connexion reseau, puis mis a jour apres l'envoi. Une
+interruption peut laisser **Envoi non confirme** ; verifier le papier/la file
+avant toute relance, y compris apres un echec partiel. **Envoye au reseau**
+ne prouve pas une sortie papier. Aucune relance automatique n'est effectuee.
+Les impressions via la boite de dialogue du navigateur et les pages de test
+ne sont pas journalisees. Les anciens envois ne sont pas reconstitues :
+**Tous les lots** affiche tous les lots, leur dernier envoi reseau connu et
+son IP. Sans envoi enregistre, les impressions anterieures sont inconnues,
+pas necessairement inexistantes. **Impressions reseau** conserve toutes les
+tentatives. Les dates de preparation et de controle restent distinctes des
+dates d'envoi.
+
+Sur l'etiquette « Contenu du contenant conforme », le PN est affiche sans le
+prefixe de scan `P` ; la reference en base et les codes scannes restent inchanges.
+
+Un administrateur peut aussi imprimer les lots complets issus de l'import Excel,
+meme sans contexte de preparation. Leur etiquette indique explicitement
+`LOT IMPORTE EXCEL`, la derniere date de piece du code-barres et le fait que la
+date de controle, l'operateur et le contexte reels sont inconnus ; elle ne
+pretend pas restituer l'ancienne etiquette. Les lots incomplets restent bloques.
+Dans l'historique des impressions, la date associee a ces lots est la date
+piece, pas une date de controle.
+
+Deployer ensemble backend et frontend apres sauvegarde verifiee de la base.
+La creation de table/index doit reussir au demarrage ; aucune table existante
+n'est effacee. Ne pas remplacer le frontend VM par une ancienne copie locale.
 
 1. Install Git, Docker and Docker Compose.
 2. Copy `.env.example` to `.env` and fill in all required values locally.

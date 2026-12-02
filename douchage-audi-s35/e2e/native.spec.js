@@ -150,7 +150,7 @@ test('native menu, Oracle scans, progress, history and archived reference', asyn
     const label = page.getByRole('dialog', { name: 'Carton complet — Étiquette de validation', exact: true });
     await expect(label).toBeVisible();
     await expect(label).toContainText('CONTENU DU CONTENANT CONFORME');
-    await expect(label).toContainText(pn);
+    await expect(label.locator('.douchage-validation-pn')).toHaveText(pn.slice(1));
     await expect(label).toContainText(contenant);
     await expect(label).toContainText('2 / 2');
     await expect(label.getByRole('button', { name: "Imprimer l'étiquette A5", exact: true })).toBeVisible();
@@ -317,7 +317,7 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
                     expect(request.repriseLotId).toBeNull();
                     data = { id: 91000 + containers.size, referenceId: 91001, pnGalia: pn, quantite: request.quantite,
                         avancement: 0, operateur: 'TEST', projet: 'AUDI', ligne: 'TEST', version: 'TEST',
-                        numeroContenant: request.numeroContenant };
+                        numeroContenant: request.numeroContenant, revision: 9 };
                     containers.set(request.numeroContenant, data);
                 }
                 activeLot = data;
@@ -331,7 +331,13 @@ test('P Q S container identity with automatic piece scanning, NOK acknowledgemen
                 data = activeLot;
             } else if (pathname === '/api/douchage/scans') {
                 scanRequests++;
-                const raw = route.request().postDataJSON().scanBrut;
+                const scanRequest = route.request().postDataJSON();
+                expect(scanRequest.revision).toBe(9);
+                expect(scanRequest.expected).toMatchObject({
+                    referenceId: activeLot.referenceId, pnGalia: activeLot.pnGalia,
+                    quantite: activeLot.quantite, numeroContenant: activeLot.numeroContenant,
+                });
+                const raw = scanRequest.scanBrut;
                 if (raw === 'ERROR-TEST') {
                     await route.fulfill({ status: 500, contentType: 'application/json',
                         body: JSON.stringify({ success: false, error: 'Erreur de test temporaire.' }) });

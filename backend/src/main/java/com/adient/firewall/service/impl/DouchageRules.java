@@ -12,6 +12,10 @@ public final class DouchageRules {
             .withResolverStyle(ResolverStyle.STRICT);
     private DouchageRules() {}
 
+    public static boolean isExcelImport(String operator) {
+        return "IMPORT_EXCEL_DATE_PIECE".equals(operator);
+    }
+
     public static String pn(String value) {
         String pn = value == null ? "" : value.trim().toUpperCase(Locale.ROOT);
         if (!pn.matches("P[A-Za-z0-9]{12,127}")) {

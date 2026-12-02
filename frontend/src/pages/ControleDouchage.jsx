@@ -8,6 +8,7 @@ import DouchageValidation from '../components/DouchageValidation.jsx'
 import DouchageNokAlert from '../components/DouchageNokAlert.jsx'
 import DouchageIncompleteAlert from '../components/DouchageIncompleteAlert.jsx'
 import DouchageResumeLotAlert from '../components/DouchageResumeLotAlert.jsx'
+import DouchagePrintHistory from '../components/DouchagePrintHistory.jsx'
 import './ControleDouchage.css'
 
 const emptyReference = { id: null, pnGalia: '', quantite: 22 }
@@ -49,6 +50,7 @@ export default function ControleDouchage() {
   const [activeFilters, setActiveFilters] = useState({ referenceId: '', date: '', resultat: '', status: '', search: '', period: 'all' })
   const [history, setHistory] = useState({ scans: [], total: 0, page: 1, totalPages: 1 })
   const [lotHistory, setLotHistory] = useState({ lots: [], total: 0, page: 1, totalPages: 1 })
+  const [editingLot, setEditingLot] = useState(null)
   const [reporting, setReporting] = useState(null)
   const [printers, setPrinters] = useState([])
   const [historyView, setHistoryView] = useState('coiffe')
@@ -58,6 +60,7 @@ export default function ControleDouchage() {
   const inFlight = useRef(false)
   const autoAttempt = useRef(null)
   const activeReferences = references.filter(ref => ref.active)
+  const administrator = user?.role?.toUpperCase() === 'ADMIN'
 
   async function loadReferences() {
     const rows = await douchageApi.references(true)
@@ -235,7 +238,7 @@ export default function ControleDouchage() {
     await action(async () => {
       let response
       try {
-        response = await douchageApi.scan(lot.id, scan)
+        response = await douchageApi.scan(lot, scan)
       } catch (error) {
         beep()
         throw new Error(errorMessage(error) + ' Le scan est conservé dans le champ.')
@@ -332,6 +335,52 @@ export default function ControleDouchage() {
     await action(async () => { setValidation(await douchageApi.validation(lotId)) })
   }
 
+  async function refreshLotHistory() {
+    const params = {
+      referenceId: activeFilters.referenceId || undefined, date: activeFilters.date || undefined,
+      resultat: activeFilters.resultat || undefined, status: activeFilters.status || undefined,
+      search: activeFilters.search || undefined,
+    }
+    let rows = await douchageApi.lotHistory({ ...params, page: lotHistory.page })
+    if (rows.page > rows.totalPages) rows = await douchageApi.lotHistory({ ...params, page: rows.totalPages })
+    setLotHistory(rows)
+  }
+
+  function lotExpectation(row) {
+    return {
+      referenceId: row.referenceId, pnGalia: row.pnGalia, quantite: row.quantite,
+      projet: row.projet, ligne: row.ligne, version: row.version, numeroContenant: row.numeroContenant,
+    }
+  }
+
+  function editEmptyLot(row) {
+    const expected = lotExpectation(row)
+    setEditingLot({ id: row.id, ...expected, expected })
+  }
+
+  async function saveEmptyLot(event) {
+    event.preventDefault()
+    await action(async () => {
+      await douchageApi.updateEmptyLot(editingLot.id, {
+        pnGalia: editingLot.pnGalia, quantite: Number(editingLot.quantite), projet: editingLot.projet,
+        ligne: editingLot.ligne, version: editingLot.version, numeroContenant: editingLot.numeroContenant,
+        expected: editingLot.expected,
+      })
+      setEditingLot(null)
+      setNotice(`Lot #${editingLot.id} modifié. L'opérateur doit le reprendre avant de scanner.`)
+      await refreshLotHistory()
+    })
+  }
+
+  async function archiveEmptyLot(row) {
+    if (!window.confirm(`Archiver le lot vide #${row.id} (${row.numeroContenant || 'sans S/M'}) ? Sa trace sera conservée.`)) return
+    await action(async () => {
+      await douchageApi.archiveEmptyLot(row.id, lotExpectation(row))
+      setNotice(`Lot #${row.id} archivé ; sa trace est conservée.`)
+      await refreshLotHistory()
+    })
+  }
+
   async function savePrinter(printer) {
     await action(async () => {
       const saved = await douchageApi.savePrinter(printer)
@@ -373,9 +422,9 @@ export default function ControleDouchage() {
       </div>
       <div className="content">
         <nav className="douchage-tabs" aria-label="Contrôle de douchage">
-          {[['scan', 'Douchage'], ['history', 'Historique'], ['reporting', 'Reporting'], ['printing', 'Gestion impression'], ['admin', 'Références / Import']].map(([key, label]) => (
+          {[['scan', 'Douchage'], ['history', 'Historique'], ['reporting', 'Reporting'], ['print-history', 'Historique impressions'], ['printing', 'Gestion impression'], ['admin', 'Références / Import']].map(([key, label]) => (
             <button key={key} className={`btn ${tab === key ? 'btn-primary' : 'btn-outline'}`}
-              disabled={busy} aria-pressed={tab === key} onClick={() => { setTab(key); setError(''); setNotice('') }}>{label}</button>
+              disabled={busy} aria-pressed={tab === key} onClick={() => { setTab(key); setEditingLot(null); setError(''); setNotice('') }}>{label}</button>
           ))}
         </nav>
         {error && <div className="douchage-error" role="alert">{error}</div>}
@@ -512,6 +561,10 @@ export default function ControleDouchage() {
                         <button type="button" className="btn btn-outline" disabled={busy} onClick={() => { setLotIdFilter(String(row.id)); setHistoryView('coiffe') }}>Voir les coiffes</button>
                         {(status === 'TERMINE' || row.complete) && row.operateur === user?.matricule &&
                           <button type="button" className="btn btn-outline" disabled={busy} onClick={() => showValidation(row.id)}>Étiquette A5</button>}
+                        {administrator && status !== 'TERMINE' && row.okCount === 0 && row.nokCount === 0 && row.melangeCount === 0 && <>
+                          <button type="button" className="btn btn-outline" disabled={busy} onClick={() => editEmptyLot(row)}>Modifier</button>
+                          <button type="button" className="btn btn-danger" disabled={busy} onClick={() => archiveEmptyLot(row)}>Archiver</button>
+                        </>}
                       </div></td>
                     </tr>
                   })}
@@ -614,6 +667,7 @@ export default function ControleDouchage() {
             ) : <p role="status">Chargement du reporting…</p>}
           </section>
         )}
+        {tab === 'print-history' && <DouchagePrintHistory canWrite={canWrite} user={user} onPrintingChange={setBusy} />}
         {tab === 'printing' && (
           <section className="card douchage-panel douchage-printing-panel">
             <div className="douchage-history-heading">
@@ -623,6 +677,9 @@ export default function ControleDouchage() {
               </div>
               <span className="douchage-print-mode">Réseau local</span>
             </div>
+            <button type="button" className="btn btn-outline" onClick={() => setTab('print-history')}>
+              Voir l'historique des impressions / Réimprimer
+            </button>
             <div className="douchage-printer-grid">
               {printers.map(printer => (
                 <article key={printer.code} className="douchage-printer-card">
@@ -726,6 +783,32 @@ export default function ControleDouchage() {
         <DouchageLotSetup current={lot} references={activeReferences} submitting={busy} error={error}
           onClose={() => resetDouchageView({ clearLot: false })} onConfirm={startLot} onHelp={() => setShowGuide(true)} />
       )}
+      {editingLot && <div className="delibera-setup-overlay">
+        <form className="delibera-setup douchage-lot-setup" role="dialog" aria-modal="true"
+          aria-labelledby="edit-empty-lot-title" onSubmit={saveEmptyLot}>
+          <header><h3 id="edit-empty-lot-title">Modifier le lot vide #{editingLot.id}</h3></header>
+          <p>Le lot sera mis en incomplet : son opérateur devra le reprendre avant de scanner.</p>
+          <div className="delibera-setup__fields">
+            <label>PN GALIA<input className="form-input" required maxLength={128} value={editingLot.pnGalia}
+              onChange={event => setEditingLot({ ...editingLot, pnGalia: event.target.value })} /></label>
+            <label>Quantité<input className="form-input" type="number" required min="1" max="2147483647" value={editingLot.quantite}
+              onChange={event => setEditingLot({ ...editingLot, quantite: event.target.value })} /></label>
+            <label>Contenant S/M<input className="form-input" required maxLength={128} value={editingLot.numeroContenant || ''}
+              onChange={event => setEditingLot({ ...editingLot, numeroContenant: event.target.value })} /></label>
+            <label>Projet<input className="form-input" required maxLength={30} value={editingLot.projet || ''}
+              onChange={event => setEditingLot({ ...editingLot, projet: event.target.value })} /></label>
+            <label>Ligne<input className="form-input" maxLength={128} value={editingLot.ligne || ''}
+              onChange={event => setEditingLot({ ...editingLot, ligne: event.target.value })} /></label>
+            <label>Version<input className="form-input" maxLength={128} value={editingLot.version || ''}
+              onChange={event => setEditingLot({ ...editingLot, version: event.target.value })} /></label>
+            {error && <div className="douchage-error" role="alert">{error}</div>}
+          </div>
+          <footer>
+            <button type="button" disabled={busy} onClick={() => { setEditingLot(null); setError('') }}>Annuler</button>
+            <button type="submit" disabled={busy}>Enregistrer</button>
+          </footer>
+        </form>
+      </div>}
       {showGuide && <DouchageGuide onClose={() => setShowGuide(false)} />}
       {validation && <DouchageValidation validation={validation} onClose={() => resetDouchageView()}
         onNext={tab === 'scan' && canWrite ? () => resetDouchageView({ openPreparation: true }) : undefined}

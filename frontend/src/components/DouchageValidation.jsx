@@ -25,7 +25,7 @@ export default function DouchageValidation({ validation, onClose, onNext, onDire
       </header>
       <section className="douchage-validation-label" aria-label="Étiquette de conformité du contenant">
         <h2>CONTENU DU CONTENANT CONFORME</h2>
-        <p className="douchage-validation-pn">{lot.pnGalia}</p>
+        <p className="douchage-validation-pn">{lot.pnGalia.replace(/^P/i, '')}</p>
         <dl>
           <dt>Lot de douchage</dt><dd>#{lot.id}</dd>
           <dt>N° contenant (S/M)</dt><dd>{lot.numeroContenant || 'Ancien lot sans S/M'}</dd>

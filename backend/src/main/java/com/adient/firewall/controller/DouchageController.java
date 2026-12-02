@@ -3,6 +3,7 @@ package com.adient.firewall.controller;
 import com.adient.firewall.dto.ApiResponse;
 import com.adient.firewall.dto.DouchageDto.*;
 import com.adient.firewall.repository.DouchageRepository;
+import com.adient.firewall.repository.DouchagePrintHistoryRepository;
 import com.adient.firewall.service.impl.DouchageService;
 import com.adient.firewall.service.impl.DouchageExcelService;
 import com.adient.firewall.service.impl.DouchagePrintService;
@@ -10,6 +11,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -25,6 +27,7 @@ public class DouchageController {
     private final DouchageService service;
     private final DouchageExcelService excel;
     private final DouchagePrintService printService;
+    private final DouchagePrintHistoryRepository printHistory;
 
     @GetMapping("/references")
     public ApiResponse<List<Reference>> references(@RequestParam(defaultValue = "false") boolean archived) {
@@ -67,6 +70,21 @@ public class DouchageController {
         return ApiResponse.ok(service.markIncomplete(id, authentication.getName()));
     }
 
+    @PutMapping("/lots/{id}/empty")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ApiResponse<LotView> updateEmptyLot(@PathVariable long id, @Valid @RequestBody EmptyLotUpdate request,
+                                                Authentication authentication) {
+        return ApiResponse.ok(service.updateEmptyLot(id, request, authentication.getName()));
+    }
+
+    @PostMapping("/lots/{id}/archive")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ApiResponse<Void> archiveEmptyLot(@PathVariable long id, @Valid @RequestBody EmptyLotExpectation expected,
+                                              Authentication authentication) {
+        service.archiveEmptyLot(id, expected, authentication.getName());
+        return ApiResponse.ok(null, "Lot vide archive ; sa trace est conservee.");
+    }
+
     @GetMapping("/lots/resolve")
     public ApiResponse<Contenant> contenant(@RequestParam String pnGalia, @RequestParam String numeroContenant,
                                             Authentication authentication) {
@@ -80,7 +98,7 @@ public class DouchageController {
 
     @GetMapping("/lots/{id}/validation")
     public ApiResponse<ValidationLot> validation(@PathVariable long id, Authentication authentication) {
-        return ApiResponse.ok(service.validation(id, authentication.getName()));
+        return ApiResponse.ok(service.validation(id, authentication.getName(), isAdmin(authentication)));
     }
 
     @GetMapping("/historique")
@@ -147,6 +165,19 @@ public class DouchageController {
         return ApiResponse.ok(repo.printers());
     }
 
+    @GetMapping("/impressions")
+    public ApiResponse<PrintHistory> printHistory(@RequestParam(required = false) String search,
+                                                  @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+                                                  @RequestParam(required = false) String status,
+                                                  @RequestParam(defaultValue = "1") int page) {
+        return ApiResponse.ok(printHistory.history(search, date, status, page));
+    }
+
+    @GetMapping("/impressions/derniers")
+    public ApiResponse<List<PrintEntry>> latestPrints(@RequestParam List<Long> lotIds) {
+        return ApiResponse.ok(printHistory.latestForLots(lotIds));
+    }
+
     @PutMapping("/printers/{code}")
     public ApiResponse<PrinterConfig> savePrinter(@PathVariable String code,
                                                    @Valid @RequestBody PrinterRequest request) {
@@ -163,7 +194,11 @@ public class DouchageController {
     public ApiResponse<PrinterLotResult> printLot(@PathVariable long id,
                                                    @RequestParam(required = false) Long printerId,
                                                    Authentication authentication) {
-        return ApiResponse.ok(printService.printLot(id, printerId, authentication.getName()));
+        return ApiResponse.ok(printService.printLot(id, printerId, authentication.getName(), isAdmin(authentication)));
+    }
+
+    private boolean isAdmin(Authentication authentication) {
+        return authentication.getAuthorities().stream().anyMatch(role -> "ROLE_ADMIN".equals(role.getAuthority()));
     }
 
     @GetMapping("/files")

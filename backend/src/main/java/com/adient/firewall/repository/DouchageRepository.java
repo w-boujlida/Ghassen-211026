@@ -1,6 +1,7 @@
 package com.adient.firewall.repository;
 
 import com.adient.firewall.dto.DouchageDto.*;
+import com.adient.firewall.service.impl.DouchageRules;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -9,6 +10,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Repository;
+import org.springframework.dao.EmptyResultDataAccessException;
 import java.sql.*;
 import java.time.*;
 import java.util.*;
@@ -67,6 +69,20 @@ public class DouchageRepository {
                     CONSTRAINT UQ_DOUCHAGE_SCAN UNIQUE (REFERENCE_ID, SCAN_BRUT)
                 )
                 """);
+        ensure("DOUCHAGE_EMPTY_LOT_AUDIT", """
+                CREATE TABLE SYSTEM.DOUCHAGE_EMPTY_LOT_AUDIT (
+                    ID NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                    LOT_ID NUMBER NOT NULL, ACTION VARCHAR2(16 CHAR) NOT NULL,
+                    ACTOR VARCHAR2(100 CHAR) NOT NULL, ACTION_AT TIMESTAMP NOT NULL,
+                    CREATED_AT TIMESTAMP, OLD_REFERENCE_ID NUMBER NOT NULL, OLD_PN VARCHAR2(128 CHAR),
+                    OLD_QUANTITE NUMBER NOT NULL, OLD_OPERATEUR VARCHAR2(100 CHAR),
+                    OLD_PROJET VARCHAR2(128 CHAR), OLD_LIGNE VARCHAR2(128 CHAR),
+                    OLD_VERSION VARCHAR2(128 CHAR), OLD_CONTENANT VARCHAR2(128 CHAR), OLD_STATUT VARCHAR2(16 CHAR),
+                    NEW_REFERENCE_ID NUMBER, NEW_PN VARCHAR2(128 CHAR), NEW_QUANTITE NUMBER,
+                    NEW_PROJET VARCHAR2(128 CHAR), NEW_LIGNE VARCHAR2(128 CHAR),
+                    NEW_VERSION VARCHAR2(128 CHAR), NEW_CONTENANT VARCHAR2(128 CHAR)
+                )
+                """);
         for (String column : List.of("PROJET", "LIGNE", "VERSION", "NUMERO_CONTENANT")) {
             Integer count = db.queryForObject("""
                     SELECT COUNT(*) FROM ALL_TAB_COLUMNS
@@ -105,6 +121,7 @@ public class DouchageRepository {
         index("IDX_DOUCHAGE_HISTORY", "SYSTEM.DOUCHAGE_SCANS(REFERENCE_ID, DATE_SCAN)", false);
         index("IDX_DOUCHAGE_LOT", "SYSTEM.DOUCHAGE_SCANS(LOT_ID, RESULTAT)", false);
         index("IDX_DOUCHAGE_OPERATOR", "SYSTEM.DOUCHAGE_LOTS(REFERENCE_ID, OPERATEUR, ID)", false);
+        index("IDX_DOUCHAGE_EMPTY_AUDIT_LOT", "SYSTEM.DOUCHAGE_EMPTY_LOT_AUDIT(LOT_ID, ACTION)", false);
         index("UQ_DOUCHAGE_CONTENANT", "SYSTEM.DOUCHAGE_LOTS(NUMERO_CONTENANT)", true);
         quality.ensurePermissionsTable();
         quality.seedModulePermissions("douchage", "admin", "write", "write", "read");
@@ -272,13 +289,73 @@ public class DouchageRepository {
     }
 
     public Lot lot(long id) {
-        return db.queryForObject("""
+        try {
+            return db.queryForObject("""
                 SELECT l.ID,l.REFERENCE_ID,r.PN_GALIA,r.CHAMP_TRAVAIL,l.QUANTITE,l.OPERATEUR,l.PROJET,l.LIGNE,l.VERSION,l.NUMERO_CONTENANT
                 FROM SYSTEM.DOUCHAGE_LOTS l JOIN SYSTEM.DOUCHAGE_REFERENCES r ON r.ID=l.REFERENCE_ID WHERE l.ID=?
                 """, (rs, row) -> new Lot(rs.getLong("ID"), rs.getLong("REFERENCE_ID"), rs.getString("PN_GALIA"),
                 rs.getString("CHAMP_TRAVAIL"), rs.getInt("QUANTITE"), rs.getString("OPERATEUR"),
                 rs.getString("PROJET"), Objects.toString(rs.getString("LIGNE"), ""), Objects.toString(rs.getString("VERSION"), ""),
                 rs.getString("NUMERO_CONTENANT")), id);
+        } catch (EmptyResultDataAccessException missing) {
+            throw new IllegalArgumentException("Ce lot n'existe plus ou a ete archive.", missing);
+        }
+    }
+
+    public void lockLot(long id) {
+        try {
+            db.queryForObject("SELECT ID FROM SYSTEM.DOUCHAGE_LOTS WHERE ID=? FOR UPDATE", Long.class, id);
+        } catch (EmptyResultDataAccessException missing) {
+            throw new IllegalArgumentException("Ce lot n'existe plus ou a ete archive.", missing);
+        }
+    }
+
+    public long scanCount(long lotId) {
+        return Objects.requireNonNull(db.queryForObject(
+                "SELECT COUNT(*) FROM SYSTEM.DOUCHAGE_SCANS WHERE LOT_ID=?", Long.class, lotId));
+    }
+
+    public long lotRevision(long lotId) {
+        return Objects.requireNonNull(db.queryForObject(
+                "SELECT NVL(MAX(ID),0) FROM SYSTEM.DOUCHAGE_EMPTY_LOT_AUDIT WHERE LOT_ID=? AND ACTION='MODIFICATION'",
+                Long.class, lotId));
+    }
+
+    public long printAttemptCount(long lotId) {
+        return Objects.requireNonNull(db.queryForObject(
+                "SELECT COUNT(*) FROM SYSTEM.DOUCHAGE_PRINT_HISTORY WHERE LOT_ID=?", Long.class, lotId));
+    }
+
+    public void auditEmptyLot(long id, String action, String actor, Reference newRef, EmptyLotUpdate updated) {
+        int count = db.update("""
+                INSERT INTO SYSTEM.DOUCHAGE_EMPTY_LOT_AUDIT
+                (LOT_ID,ACTION,ACTOR,ACTION_AT,CREATED_AT,OLD_REFERENCE_ID,OLD_PN,OLD_QUANTITE,
+                 OLD_OPERATEUR,OLD_PROJET,OLD_LIGNE,OLD_VERSION,OLD_CONTENANT,OLD_STATUT,
+                 NEW_REFERENCE_ID,NEW_PN,NEW_QUANTITE,NEW_PROJET,NEW_LIGNE,NEW_VERSION,NEW_CONTENANT)
+                SELECT l.ID,?,?,?,l.CREATED_AT,l.REFERENCE_ID,r.PN_GALIA,l.QUANTITE,l.OPERATEUR,
+                       l.PROJET,l.LIGNE,l.VERSION,l.NUMERO_CONTENANT,l.STATUT,?,?,?,?,?,?,?
+                FROM SYSTEM.DOUCHAGE_LOTS l JOIN SYSTEM.DOUCHAGE_REFERENCES r ON r.ID=l.REFERENCE_ID
+                WHERE l.ID=?
+                """, action, actor, Timestamp.valueOf(LocalDateTime.now(DouchageRules.ZONE)),
+                newRef == null ? null : newRef.id(), newRef == null ? null : newRef.pnGalia(),
+                updated == null ? null : updated.quantite(), updated == null ? null : updated.projet(),
+                updated == null ? null : updated.ligne(), updated == null ? null : updated.version(),
+                updated == null ? null : updated.numeroContenant(), id);
+        if (count != 1) throw new IllegalStateException("Impossible de journaliser la modification du lot.");
+    }
+
+    public void updateEmptyLot(long id, Reference reference, EmptyLotUpdate request) {
+        int count = db.update("""
+                UPDATE SYSTEM.DOUCHAGE_LOTS SET REFERENCE_ID=?,QUANTITE=?,PROJET=?,LIGNE=?,
+                VERSION=?,NUMERO_CONTENANT=?,STATUT='INCOMPLET' WHERE ID=?
+                """, reference.id(), request.quantite(), request.projet(), request.ligne(),
+                request.version(), request.numeroContenant(), id);
+        if (count != 1) throw new IllegalStateException("Lot non modifie.");
+    }
+
+    public void archiveEmptyLot(long id) {
+        int count = db.update("DELETE FROM SYSTEM.DOUCHAGE_LOTS WHERE ID=?", id);
+        if (count != 1) throw new IllegalStateException("Lot non archive.");
     }
 
     public long progress(long lotId) {

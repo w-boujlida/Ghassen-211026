@@ -11,6 +11,43 @@ import static org.mockito.Mockito.*;
 
 class DouchageServiceTest {
     @Test
+    void onlyAdministratorsCanPrintCompleteExcelLotsWithoutPreparation() {
+        var repo = mock(DouchageRepository.class);
+        var service = new DouchageService(repo);
+        var imported = new Lot(2, 1, "P112584523R02", "112584523R02", 22,
+                "IMPORT_EXCEL_DATE_PIECE", null, "", "", null);
+        when(repo.lot(2)).thenReturn(imported);
+        when(repo.progress(2)).thenReturn(22L);
+        when(repo.completionDate(2)).thenReturn(java.time.LocalDateTime.of(2026, 11, 10, 0, 0));
+        assertThrows(AccessDeniedException.class, () -> service.validationForPrint(2, "operator", false));
+        assertThrows(IllegalArgumentException.class, () -> service.validation(2, "admin", true));
+        assertEquals(imported.operateur(), service.validationForPrint(2, "admin", true).lot().operateur());
+        when(repo.progress(2)).thenReturn(21L);
+        assertThrows(IllegalArgumentException.class, () -> service.validationForPrint(2, "admin", true));
+        verify(repo, times(1)).markComplete(2);
+        when(repo.lot(2)).thenReturn(new Lot(2, 1, imported.pnGalia(), imported.champTravail(), 22,
+                "other", null, "", "", null));
+        when(repo.progress(2)).thenReturn(22L);
+        assertThrows(IllegalArgumentException.class, () -> service.validationForPrint(2, "admin", true));
+    }
+
+    @Test
+    void administratorsCanReprintOtherOperatorsCompletedLotsButOwnershipAndCompletenessRemainEnforced() {
+        var repo = mock(DouchageRepository.class);
+        var service = new DouchageService(repo);
+        when(repo.lot(2)).thenReturn(new Lot(2, 1, "P112584523R02", "112584523R02",
+                22, "operator", "AUDI", "S35", "R02", "S1"));
+        when(repo.progress(2)).thenReturn(22L);
+        when(repo.completionDate(2)).thenReturn(java.time.LocalDateTime.of(2026, 12, 1, 17, 0));
+        assertThrows(AccessDeniedException.class, () -> service.validation(2, "other", false));
+        assertEquals("operator", service.validation(2, "admin", true).lot().operateur());
+        verify(repo).markComplete(2);
+        when(repo.progress(2)).thenReturn(21L);
+        assertThrows(IllegalArgumentException.class, () -> service.validation(2, "admin", true));
+        verify(repo, times(1)).markComplete(2);
+    }
+
+    @Test
     void preservesExcelRuleAndDoesNotCountNokOrDuplicates() {
         DouchageRepository repo = mock(DouchageRepository.class);
         DouchageService service = new DouchageService(repo);
@@ -175,6 +212,7 @@ class DouchageServiceTest {
         when(repo.reference(1, true)).thenReturn(reference);
         when(repo.catalogueTypes(reference.pnGalia())).thenReturn(java.util.List.of(new LotType("AUDI", "S35", "R02")));
         when(repo.byContenant(lot.numeroContenant())).thenReturn(Optional.of(lot));
+        when(repo.lot(2)).thenReturn(lot);
         when(repo.progress(2)).thenReturn(12L);
         for (String invalid : java.util.List.of("", "260144248", "Q60", "SM/260144248")) {
             assertThrows(IllegalArgumentException.class, () -> service.start(
