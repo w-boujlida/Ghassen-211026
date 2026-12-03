@@ -66,4 +66,17 @@ public class EcheanceController {
         svc.updateStatut(barcode, reprise, module, projet, justification);
         return ResponseEntity.ok(ApiResponse.ok(null));
     }
+
+    @PatchMapping("/statut")
+    public ResponseEntity<ApiResponse<Void>> updateStatutJson(@RequestBody Map<String, String> body) {
+        String barcode = body.get("barcode");
+        String reprise = body.get("reprise");
+        String module  = body.get("module");
+        String projet  = body.get("projet");
+        String justification = body.get("justification");
+        if (barcode == null || barcode.isBlank())
+            throw new IllegalArgumentException("Barcode requis.");
+        svc.updateStatut(barcode, reprise, module, projet, justification);
+        return ResponseEntity.ok(ApiResponse.ok(null));
+    }
 }
