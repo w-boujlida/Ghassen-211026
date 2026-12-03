@@ -135,6 +135,16 @@ class DeliberaScanTypeTest {
                                 .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("code 2. Ce code est déjà utilisé")));
         }
 
+        @Test
+        void allowDuplicatesFlagPermitsSecondaryScanCodeReuse() throws Exception {
+                MockMvcBuilders.standaloneSetup(controller).setControllerAdvice(new GlobalExceptionHandler()).build()
+                                .perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/delibera/scan-code-unique")
+                                                .contentType("application/json")
+                                                .content("{\"project\":\"SK316_7\",\"code\":\"50A881405ETIMB\",\"primaryBarcode\":\"11261666M602\",\"position\":2,\"allowDuplicates\":true}"))
+                                .andExpect(status().isOk());
+                verify(repo, never()).scanCodeUsedByAnotherRecord(anyString(), anyString());
+        }
+
     @Test
     void incompleteCodeCannotPassThroughAnExistingHistoricalRecord() throws Exception {
         when(repo.findActiveRecordByBarcode("123")).thenReturn(Optional.of(

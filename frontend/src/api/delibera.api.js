@@ -32,9 +32,9 @@ export const deliberaApi = {
     checkedBarcodeLookup(code, value => http.get('/delibera/barcode', { params: { code: value, project } }).then(unwrap)),
   validateScan: (project, codes, version) =>
     checkedBarcodeLookup(codes[0], () => http.post('/delibera/scan-validate', { project, codes, version }).then(unwrap), codes),
-  validateUniqueScanCode: (project, code, primaryBarcode, position, scanCodes) =>
+  validateUniqueScanCode: (project, code, primaryBarcode, position, scanCodes, allowDuplicates = false) =>
     checkedBarcodeLookup(code, () => http.post('/delibera/scan-code-unique', {
-      project, code, primaryBarcode, position,
+      project, code, primaryBarcode, position, allowDuplicates,
     }).then(unwrap), scanCodes),
 
   // ── Records ────────────────────────────────────────────────────────────────

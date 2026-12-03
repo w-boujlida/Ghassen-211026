@@ -49,8 +49,12 @@ export default function DeliberaMultiScanner({ project, version, mode, disabled,
         effectiveRules = data.rules
         setRules(effectiveRules); setPdef(String(data.pdef ?? ''))
       } else {
-        const codesToCheck = codes.map((value, codeIndex) => codeIndex === index ? code : value)
-        await deliberaApi.validateUniqueScanCode(project, code, codes[0], index + 1, codesToCheck)
+        const currentRule = effectiveRules[index]
+        if (currentRule.allowDuplicates !== true) {
+          const codesToCheck = codes.map((value, codeIndex) => codeIndex === index ? code : value)
+          await deliberaApi.validateUniqueScanCode(project, code, codes[0], index + 1, codesToCheck,
+            currentRule.allowDuplicates === true)
+        }
         if (current !== generation.current) return
       }
       const values = effectiveRules.map((_, i) => i === index ? code : index === 0 ? '' : codes[i] || '')

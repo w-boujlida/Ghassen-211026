@@ -615,7 +615,8 @@ public class QualityRepository {
                 if (!endOfPrefix.equals(startOfSuffix))
                     throw new IllegalArgumentException("Le début et la fin du code sont incompatibles avec sa longueur.");
             }
-            normalized.add(new ScanRule(rule.length(), prefix, suffix));
+            normalized.add(new ScanRule(rule.length(), prefix, suffix, rule.fixedPosition(),
+                    rule.fixedValue(), rule.uniqueFrom(), rule.uniqueTo(), rule.allowDuplicates()));
         }
         return normalized;
     }
