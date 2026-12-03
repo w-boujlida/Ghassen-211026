@@ -6,6 +6,12 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import org.springframework.dao.EmptyResultDataAccessException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.jdbc.core.JdbcTemplate;
+import jakarta.annotation.PostConstruct;
+
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -15,6 +21,34 @@ import java.util.stream.Collectors;
 public class EcheanceServiceImpl implements IEcheanceService {
 
     private final QualityRepository repo;
+    private final JdbcTemplate db;
+
+    @PostConstruct
+    public void ensureStatusAuditTableAtStartup() {
+        ensureStatusAuditTable();
+    }
+
+    private void ensureStatusAuditTable() {
+        Integer count = db.queryForObject(
+                "SELECT COUNT(*) FROM ALL_TABLES WHERE OWNER='SYSTEM' AND TABLE_NAME='ECHEANCE_STATUS_AUDIT'",
+                Integer.class);
+        if (count != null && count == 0) {
+            db.execute("""
+                    CREATE TABLE SYSTEM.ECHEANCE_STATUS_AUDIT (
+                        ID NUMBER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+                        BARCODE VARCHAR2(100 CHAR) NOT NULL,
+                        MODULE VARCHAR2(20 CHAR) NOT NULL,
+                        PROJECT_NAME VARCHAR2(30 CHAR) NOT NULL,
+                        OLD_STATUS VARCHAR2(30 CHAR),
+                        NEW_STATUS VARCHAR2(30 CHAR) NOT NULL,
+                        JUSTIFICATION VARCHAR2(2000 CHAR),
+                        ACTOR VARCHAR2(100 CHAR) NOT NULL,
+                        ACTION_AT TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
+                    )
+                    """);
+            db.execute("CREATE INDEX SYSTEM.IX_ECHEANCE_STATUS_BARCODE ON SYSTEM.ECHEANCE_STATUS_AUDIT(BARCODE,ACTION_AT)");
+        }
+    }
 
     @Override
     public List<Map<String, Object>> getAllProjectsSummary() {
@@ -115,18 +149,41 @@ public class EcheanceServiceImpl implements IEcheanceService {
 
     @Override
     @org.springframework.transaction.annotation.Transactional
-    public void updateStatut(String barcode, String reprise, String module, String projet) {
-        if (reprise == null || (!reprise.equals("Returned") && !reprise.equals("Scrapped"))) {
-            throw new IllegalArgumentException("Statut invalide: " + reprise + ". Valeurs acceptées: Returned, Scrapped");
+    public void updateStatut(String barcode, String reprise, String module, String projet, String justification) {
+        if (reprise == null || (!reprise.equals("Returned") && !reprise.equals("Scrapped")
+                && !reprise.equals("Scrap"))) {
+            throw new IllegalArgumentException("Statut invalide: " + reprise + ". Valeurs acceptées: Returned, Scrap");
         }
+        String normalized = reprise.equals("Scrapped") ? "Scrap" : reprise;
+        String reason = justification == null ? "" : justification.trim();
+        if ("Scrap".equals(normalized) && reason.isBlank()) {
+            throw new IllegalArgumentException("Justificatif obligatoire pour une mise au rebut.");
+        }
+        if (reason.length() > 2000) throw new IllegalArgumentException("Justificatif limité à 2000 caractères.");
         String tableName = module.toUpperCase() + "_" + QualityRepository.safe(projet);
         if (!repo.tableExists(tableName)) {
             throw new IllegalArgumentException("Table introuvable: " + tableName);
         }
-        int rows = repo.updateReprise(tableName, barcode, reprise);
+        String oldStatus;
+        try {
+            oldStatus = db.queryForObject("SELECT NVL(REPRISE,'Not Returned') FROM SYSTEM." + tableName
+                    + " WHERE BARCODE=? FETCH FIRST 1 ROWS ONLY", String.class, barcode);
+        } catch (EmptyResultDataAccessException missing) {
+            throw new java.util.NoSuchElementException("Barcode introuvable: " + barcode);
+        }
+        int rows = repo.updateReprise(tableName, barcode, normalized);
         if (rows == 0) {
             throw new java.util.NoSuchElementException("Barcode introuvable: " + barcode);
         }
+        ensureStatusAuditTable();
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        String actor = authentication == null ? "SYSTEM" : authentication.getName();
+        db.update("""
+                INSERT INTO SYSTEM.ECHEANCE_STATUS_AUDIT
+                (BARCODE,MODULE,PROJECT_NAME,OLD_STATUS,NEW_STATUS,JUSTIFICATION,ACTOR,ACTION_AT)
+                VALUES (?,?,?,?,?,?,?,CURRENT_TIMESTAMP)
+                """, barcode, module.toUpperCase(), QualityRepository.safe(projet),
+                oldStatus, normalized, reason.isBlank() ? null : reason, actor);
     }
 
     private double toDouble(Object o) { return o instanceof Number n ? n.doubleValue() : 0.0; }

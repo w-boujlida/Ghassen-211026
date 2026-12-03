@@ -62,7 +62,8 @@ public class EcheanceController {
         String reprise = body.get("reprise");
         String module  = body.get("module");
         String projet  = body.get("projet");
-        svc.updateStatut(barcode, reprise, module, projet);
+        String justification = body.get("justification");
+        svc.updateStatut(barcode, reprise, module, projet, justification);
         return ResponseEntity.ok(ApiResponse.ok(null));
     }
 }

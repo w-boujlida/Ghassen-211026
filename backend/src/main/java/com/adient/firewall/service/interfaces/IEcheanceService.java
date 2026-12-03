@@ -28,5 +28,5 @@ public interface IEcheanceService {
      * @param module  "FIREWALL" ou "CSL"
      * @param projet  ex: "CR3A"
      */
-    void updateStatut(String barcode, String reprise, String module, String projet);
+    void updateStatut(String barcode, String reprise, String module, String projet, String justification);
 }
