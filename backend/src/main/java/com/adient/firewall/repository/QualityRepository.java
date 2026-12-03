@@ -602,9 +602,13 @@ public class QualityRepository {
         List<ScanRule> normalized = new ArrayList<>();
         for (ScanRule rule : rules) {
             if (rule == null) throw new IllegalArgumentException("Condition de scan manquante.");
-            checkBarcodeLengthSetting(rule.length());
+            Integer length = rule.length();
             String prefix = Objects.toString(rule.prefix(), "");
             String suffix = Objects.toString(rule.suffix(), "");
+            if (prefix.isEmpty() && !Objects.toString(rule.fixedValue(), "").isBlank()) {
+                prefix = Objects.toString(rule.fixedValue(), "");
+            }
+            checkBarcodeLengthSetting(length);
             int p = prefix.codePointCount(0, prefix.length()), s = suffix.codePointCount(0, suffix.length());
             if (p > 100 || s > 100 || (rule.length() != null && (p > rule.length() || s > rule.length())))
                 throw new IllegalArgumentException("Le début et la fin doivent tenir dans la longueur du code.");

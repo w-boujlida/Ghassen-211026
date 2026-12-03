@@ -13,6 +13,10 @@ public record ScanRule(Integer length, String prefix, String suffix,
         this(length, prefix, suffix, null, null, null, null, null);
     }
 
+    public boolean allowsDuplicates() {
+        return Boolean.TRUE.equals(allowDuplicates);
+    }
+
     @JsonCreator
     public static ScanRule fromJson(@JsonProperty("length") BigDecimal length,
             @JsonProperty("prefix") String prefix, @JsonProperty("suffix") String suffix,

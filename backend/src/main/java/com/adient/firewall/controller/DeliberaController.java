@@ -261,8 +261,7 @@ public class DeliberaController {
         for (int i = 0; i < codes.size(); i++) {
             String code = Objects.toString(codes.get(i), "").trim();
             if (code.isBlank()) continue;
-            boolean allowDuplicates = i < rules.size()
-                    && Boolean.TRUE.equals(rules.get(i).allowDuplicates());
+            boolean allowDuplicates = i < rules.size() && rules.get(i).allowsDuplicates();
             if (allowDuplicates) continue;
             if (!seen.add(code.toUpperCase(Locale.ROOT)))
                 throw duplicateScanCode(project, i + 1);
