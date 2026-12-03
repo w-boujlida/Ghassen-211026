@@ -22,6 +22,23 @@ class EcheanceServiceTest {
     }
 
     @Test
+    void acceptsBothScrapAndScrappedAsScrapStatusNames() {
+        var repo = mock(QualityRepository.class);
+        var db = mock(JdbcTemplate.class);
+        when(repo.tableExists("FIREWALL_P6")).thenReturn(true);
+        when(db.queryForObject(anyString(), eq(String.class), eq("123"))).thenReturn("Not Returned");
+        when(db.queryForObject(eq("SELECT COUNT(*) FROM ALL_TABLES WHERE OWNER='SYSTEM' AND TABLE_NAME='ECHEANCE_STATUS_AUDIT'"),
+                eq(Integer.class))).thenReturn(1);
+        when(repo.updateReprise("FIREWALL_P6", "123", "Scrap")).thenReturn(1);
+        var service = new EcheanceServiceImpl(repo, db);
+
+        service.updateStatut("123", "Scrap", "FIREWALL", "P6", "Mise au rebut confirmée");
+        service.updateStatut("123", "Scrapped", "FIREWALL", "P6", "Mise au rebut confirmée");
+
+        verify(repo, times(2)).updateReprise("FIREWALL_P6", "123", "Scrap");
+    }
+
+    @Test
     void scrappedWritesTheStatusAndAuditInTheSameServiceTransaction() {
         var repo = mock(QualityRepository.class);
         var db = mock(JdbcTemplate.class);
